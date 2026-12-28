@@ -18,7 +18,7 @@
     <string name="notif_text_single_app">پایش متادیتا فقط برای %1$s</string>
     <string name="notif_text_tls_inspect">بازرسی HTTPS فعال برای %1$s</string>
     <string name="notif_text_tls_inspect_multi">پایش همهٔ اپ‌ها · بازرسی %1$d برنامهٔ انتخاب‌شده</string>
-    <string name="notif_text_upstream_active">پایش همهٔ اپ‌ها از طریق پراکسی SOCKS5 بالادست</string>
+    <string name="notif_text_upstream_active">پایش همهٔ اپ‌ها از طریق پراکسی SOCKS5</string>
 
     <!-- Actions -->
     <string name="action_start">شروع پایش</string>
@@ -87,18 +87,18 @@
     <string name="app_detail_top_domains">پرمصرف‌ترین دامنه‌ها</string>
 
     <!-- Upstream SOCKS5 -->
-    <string name="proxy_section_title">پراکسی SOCKS5 بالادست</string>
-    <string name="proxy_config_title">زنجیره‌سازی SOCKS5</string>
+    <string name="proxy_section_title">پراکسی SOCKS5</string>
+    <string name="proxy_config_title">اتصال به پراکسی SOCKS5</string>
     <string name="proxy_config_desc">عبور ترافیک از پراکسی محلی (مثل v2rayNG / NekoBox / Clash)</string>
-    <string name="proxy_off_summary">غیرفعال (مسیریابی مستقیم)</string>
-    <string name="proxy_enable_label">فعال‌سازی SOCKS5 بالادست</string>
+    <string name="proxy_off_summary">پراکسی غیرفعال است</string>
+    <string name="proxy_enable_label">فعال‌سازی پراکسی</string>
     <string name="proxy_exclude_app_title">خارج‌کردن اپ پراکسی (جلوگیری از حلقه)</string>
     <string name="proxy_exclude_app_desc">اپ ارائه‌دهندهٔ پورت SOCKS5 محلی را انتخاب کن</string>
-    <string name="proxy_restart_hint">برای اعمال تغییر پراکسی بالادست، پایش را متوقف و دوباره روشن کن.</string>
+    <string name="proxy_restart_hint">برای اعمال تغییر پراکسی، پایش را متوقف و دوباره روشن کن.</string>
 
     <!-- Advanced TLS -->
     <string name="tls_section_advanced">پیشرفته / توسعه‌دهنده</string>
-    <string name="tls_toggle_desc_adv">بازرسی اختیاری با CA محلی برای اپ‌های debug (هنگام فعال‌بودن SOCKS5 بالادست خاموش است)</string>
+    <string name="tls_toggle_desc_adv">بازرسی اختیاری با CA محلی برای اپ‌های debug (هنگام فعال‌بودن پراکسی خاموش است)</string>
     <string name="tls_open_http_logs">گزارش‌های بازرسی HTTP</string>
     <string name="home_tls_warning_title">بازرسی پیشرفتهٔ HTTPS روشن است</string>
     <string name="home_tls_warning_body_active">در حال رهگیری %1$d برنامه. ممکن است اتصال اپ‌های دارای Pinning یا غیر-HTTP (مثل پیام‌رسان‌ها) قطع شود.</string>
@@ -106,8 +106,10 @@
     <string name="home_tls_warning_turn_off">خاموش کردن</string>
     <string name="home_tls_disabled_restart_hint">خاموش شد؛ برای اعمال فوری، پایش را متوقف و دوباره روشن کن.</string>
     <string name="home_proxy_toggle">پراکسی</string>
-    <string name="home_proxy_switched_on">پراکسی SOCKS5 بالادست فعال شد.</string>
-    <string name="home_proxy_switched_off">پراکسی SOCKS5 بالادست غیرفعال شد.</string>
+    <string name="home_proxy_on">فعال</string>
+    <string name="home_proxy_off">خاموش</string>
+    <string name="home_proxy_switched_on">پراکسی فعال شد.</string>
+    <string name="home_proxy_switched_off">پراکسی غیرفعال شد.</string>
     <string name="home_session_title">نشست فعلی</string>
     <string name="home_stored_title">آمار ذخیره‌شده</string>
     <string name="home_privacy_note">در فاز ۱ هیچ رمزگشایی HTTPS انجام نمی‌شود؛ نام دامنه‌ها فقط از DNS، TLS SNI و هدر Host استخراج می‌شود.</string>

@@ -1,5 +1,6 @@
 package com.mskashef.gatewatch.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -160,8 +161,8 @@ fun HomeScreen(
                             onClick = onStartStop,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(50.dp),
-                            shape = RoundedCornerShape(14.dp),
+                                .height(54.dp),
+                            shape = RoundedCornerShape(15.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = if (active) Color.White else Color(0xFF26C6DA),
                                 contentColor = if (active) Color(0xFF004D40) else Color(0xFF00252A)
@@ -183,32 +184,50 @@ fun HomeScreen(
                         val proxyOn = settings.upstreamProxyEnabled
                         Surface(
                             modifier = Modifier
-                                .height(50.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .height(54.dp)
+                                .clip(RoundedCornerShape(15.dp))
                                 .clickable(onClick = onToggleUpstreamProxy),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(15.dp),
                             color = if (proxyOn) {
-                                Color(0xFF80FFE8).copy(alpha = 0.28f)
+                                Color(0xFF00BFA5)
                             } else {
-                                Color.White.copy(alpha = 0.14f)
-                            }
+                                Color.Black.copy(alpha = 0.22f)
+                            },
+                            border = BorderStroke(
+                                width = 1.2.dp,
+                                color = if (proxyOn) Color(0xFFA7FFEB) else Color.White.copy(alpha = 0.35f)
+                            )
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            Column(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Router,
-                                    contentDescription = stringResource(R.string.home_proxy_toggle),
-                                    tint = if (proxyOn) Color(0xFF80FFE8) else Color.White.copy(alpha = 0.85f),
-                                    modifier = Modifier.size(20.dp)
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(if (proxyOn) Color(0xFF00332C) else Color(0xFFFF8A80))
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.home_proxy_toggle),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (proxyOn) Color(0xFF00251F) else Color.White,
+                                        maxLines = 1
+                                    )
+                                }
                                 Text(
-                                    text = stringResource(R.string.home_proxy_toggle),
-                                    style = MaterialTheme.typography.labelLarge,
+                                    text = stringResource(
+                                        if (proxyOn) R.string.home_proxy_on else R.string.home_proxy_off
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (proxyOn) Color(0xFF80FFE8) else Color.White,
+                                    color = if (proxyOn) Color(0xFF003D33) else Color.White.copy(alpha = 0.8f),
                                     maxLines = 1
                                 )
                             }
