@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/gatewatch-icon.png" alt="GateWatch logo" width="128" />
+</p>
+
 # GateWatch
 
 **Local, open-source Android network metadata monitor** — a companion project to Watchdog (`com.mskashef.watchdog`).

@@ -27,7 +27,7 @@ android {
         applicationId = "com.mskashef.gatewatch"
         minSdk = 30
         targetSdk = 35
-        versionCode = 2026122802
+        versionCode = 2026122803
         versionName = "0.1.0"
 
         ndk {
