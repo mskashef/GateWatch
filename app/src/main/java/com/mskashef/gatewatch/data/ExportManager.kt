@@ -3,6 +3,7 @@ package com.mskashef.gatewatch.data
 import android.content.Context
 import android.net.Uri
 import com.mskashef.gatewatch.core.Formatters
+import com.mskashef.gatewatch.inspect.DomainClassifier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -20,7 +21,8 @@ object ExportManager {
         uri: Uri,
         format: ExportFormat,
         flows: List<FlowEntity>,
-        dnsEvents: List<DnsEntity>
+        dnsEvents: List<DnsEntity>,
+        httpExchanges: List<HttpExchangeEntity> = emptyList()
     ): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
             val stream = context.contentResolver.openOutputStream(uri)
@@ -29,7 +31,7 @@ object ExportManager {
                 OutputStreamWriter(out, Charsets.UTF_8).buffered().use { writer ->
                     when (format) {
                         ExportFormat.CSV -> writeCsv(writer, flows)
-                        ExportFormat.JSON -> writeJson(writer, flows, dnsEvents)
+                        ExportFormat.JSON -> writeJson(writer, flows, dnsEvents, httpExchanges)
                     }
                 }
             }
@@ -42,7 +44,7 @@ object ExportManager {
         writer.append('\uFEFF')
         writer.appendLine(
             "id,uid,package_name,app_name,protocol,ip_version,src_ip,src_port,dst_ip,dst_port," +
-                "domain,domain_source,status,error_code,tx_bytes,rx_bytes,tx_packets,rx_packets," +
+                "domain,domain_source,domain_category,status,error_code,tx_bytes,rx_bytes,tx_packets,rx_packets," +
                 "started_at_ms,last_seen_at_ms,ended_at_ms,single_app_mode"
         )
         for (f in flows) {
@@ -58,6 +60,7 @@ object ExportManager {
             writer.append(f.dstPort.toString()).append(',')
             writer.append(csvCell(f.domain ?: "")).append(',')
             writer.append(csvCell(f.domainSource)).append(',')
+            writer.append(csvCell(DomainClassifier.classify(f.domain).label)).append(',')
             writer.append(csvCell(Formatters.connectionStatusLabel(f.status))).append(',')
             writer.append(f.errorCode.toString()).append(',')
             writer.append(f.txBytes.toString()).append(',')
@@ -74,13 +77,15 @@ object ExportManager {
     private fun writeJson(
         writer: Appendable,
         flows: List<FlowEntity>,
-        dnsEvents: List<DnsEntity>
+        dnsEvents: List<DnsEntity>,
+        httpExchanges: List<HttpExchangeEntity>
     ) {
         val root = JSONObject()
-        root.put("schema", "gatewatch_export_v1")
+        root.put("schema", "gatewatch_export_v2")
         root.put("exported_at_ms", System.currentTimeMillis())
         root.put("connection_count", flows.size)
         root.put("dns_event_count", dnsEvents.size)
+        root.put("http_exchange_count", httpExchanges.size)
 
         val connArray = JSONArray()
         for (f in flows) {
@@ -99,6 +104,7 @@ object ExportManager {
                     .put("dst_port", f.dstPort)
                     .put("domain", f.domain ?: JSONObject.NULL)
                     .put("domain_source", f.domainSource)
+                    .put("domain_category", DomainClassifier.classify(f.domain).label)
                     .put("status", Formatters.connectionStatusLabel(f.status))
                     .put("error_code", f.errorCode)
                     .put("tx_bytes", f.txBytes)
@@ -130,6 +136,35 @@ object ExportManager {
             )
         }
         root.put("dns_events", dnsArray)
+
+        val httpArray = JSONArray()
+        for (h in httpExchanges) {
+            httpArray.put(
+                JSONObject()
+                    .put("id", h.id)
+                    .put("uid", h.uid)
+                    .put("package_name", h.packageName ?: JSONObject.NULL)
+                    .put("app_name", h.appName)
+                    .put("scheme", h.scheme)
+                    .put("host", h.host)
+                    .put("port", h.port)
+                    .put("method", h.method)
+                    .put("path", h.path)
+                    .put("response_code", h.responseCode)
+                    .put("content_type", h.contentType ?: JSONObject.NULL)
+                    .put("inspection_status", h.inspectionStatus)
+                    .put("status", h.status)
+                    .put("request_headers", h.requestHeaders)
+                    .put("request_body", h.requestBody)
+                    .put("response_headers", h.responseHeaders)
+                    .put("response_body", h.responseBody)
+                    .put("request_size", h.requestSize)
+                    .put("response_size", h.responseSize)
+                    .put("duration_ms", h.durationMs)
+                    .put("timestamp_ms", h.timestamp)
+            )
+        }
+        root.put("http_exchanges", httpArray)
 
         writer.append(root.toString(2))
     }

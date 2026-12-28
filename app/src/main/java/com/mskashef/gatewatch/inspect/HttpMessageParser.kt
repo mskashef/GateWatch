@@ -6,6 +6,7 @@ import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.zip.GZIPInputStream
+import java.util.zip.InflaterInputStream
 
 data class HttpParsedMessage(
     val startLine: String,
@@ -260,27 +261,46 @@ object HttpMessageParser {
             return "[binary ${rawBody.size} bytes · ${contentType ?: "unknown"}]"
         }
 
-        val decoded = if (contentEncoding?.contains("gzip", ignoreCase = true) == true) {
-            runCatching {
-                GZIPInputStream(ByteArrayInputStream(rawBody)).use { gz ->
-                    val out = ByteArrayOutputStream()
-                    val buf = ByteArray(4096)
-                    while (out.size() < MAX_PREVIEW_BYTES) {
-                        val n = gz.read(buf, 0, minOf(buf.size, MAX_PREVIEW_BYTES - out.size()))
-                        if (n <= 0) break
-                        out.write(buf, 0, n)
+        val decoded = when {
+            contentEncoding?.contains("gzip", ignoreCase = true) == true -> {
+                runCatching {
+                    GZIPInputStream(ByteArrayInputStream(rawBody)).use { gz ->
+                        readBoundedStream(gz, MAX_PREVIEW_BYTES)
                     }
-                    out.toByteArray()
+                }.getOrElse {
+                    return "[gzip data ${rawBody.size} bytes]"
                 }
-            }.getOrElse {
-                return "[gzip data ${rawBody.size} bytes]"
             }
-        } else {
-            if (rawBody.size > MAX_PREVIEW_BYTES) rawBody.copyOf(MAX_PREVIEW_BYTES) else rawBody
+            contentEncoding?.contains("deflate", ignoreCase = true) == true -> {
+                runCatching {
+                    InflaterInputStream(ByteArrayInputStream(rawBody)).use { inf ->
+                        readBoundedStream(inf, MAX_PREVIEW_BYTES)
+                    }
+                }.getOrElse {
+                    return "[deflate data ${rawBody.size} bytes]"
+                }
+            }
+            contentEncoding?.contains("br", ignoreCase = true) == true -> {
+                return "[brotli compressed ${rawBody.size} bytes]"
+            }
+            else -> {
+                if (rawBody.size > MAX_PREVIEW_BYTES) rawBody.copyOf(MAX_PREVIEW_BYTES) else rawBody
+            }
         }
 
         return String(decoded, Charsets.UTF_8)
             .let { if (rawBody.size > MAX_PREVIEW_BYTES) "$it\n… [truncated]" else it }
+    }
+
+    private fun readBoundedStream(input: InputStream, maxBytes: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(4096)
+        while (out.size() < maxBytes) {
+            val n = input.read(buf, 0, minOf(buf.size, maxBytes - out.size()))
+            if (n <= 0) break
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
     }
 
     private fun isLikelyText(contentType: String?): Boolean {

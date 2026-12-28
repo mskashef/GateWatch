@@ -11,6 +11,7 @@ import com.mskashef.gatewatch.core.Formatters
 import com.mskashef.gatewatch.data.AppSettings
 import com.mskashef.gatewatch.data.AppUsageSummary
 import com.mskashef.gatewatch.data.CaptureMode
+import com.mskashef.gatewatch.data.DnsEntity
 import com.mskashef.gatewatch.data.DomainSource
 import com.mskashef.gatewatch.data.ExportFormat
 import com.mskashef.gatewatch.data.ExportManager
@@ -19,6 +20,7 @@ import com.mskashef.gatewatch.data.HttpExchangeEntity
 import com.mskashef.gatewatch.data.ThemeMode
 import com.mskashef.gatewatch.data.TotalsSummary
 import com.mskashef.gatewatch.inspect.CaInfo
+import com.mskashef.gatewatch.inspect.DomainClassifier
 import com.mskashef.gatewatch.vpn.InstalledAppItem
 import com.mskashef.gatewatch.vpn.VpnRuntimeState
 import com.mskashef.gatewatch.vpn.VpnStatusBus
@@ -33,7 +35,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class ConnectionFilter {
-    ALL, TCP, UDP, DNS, TLS, HTTP
+    ALL, TRACKERS, TCP, UDP, DNS, TLS, QUIC, HTTP
 }
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -62,6 +64,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = 0
+    )
+
+    val dnsEvents: StateFlow<List<DnsEntity>> = dao.observeRecentDns(300).stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
     )
 
     private val _selectedHttpExchange = MutableStateFlow<HttpExchangeEntity?>(null)
@@ -120,10 +128,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (uidFilter != null && f.uid != uidFilter) return@filter false
             val matchesFilter = when (filter) {
                 ConnectionFilter.ALL -> true
+                ConnectionFilter.TRACKERS -> DomainClassifier.isSuspiciousOrTracking(DomainClassifier.classify(f.domain))
                 ConnectionFilter.TCP -> f.protocol == Formatters.PROTO_TCP
                 ConnectionFilter.UDP -> f.protocol == Formatters.PROTO_UDP
                 ConnectionFilter.DNS -> f.dstPort == 53 || f.srcPort == 53 || f.domainSource == DomainSource.DNS
                 ConnectionFilter.TLS -> f.dstPort == 443 || f.domainSource == DomainSource.TLS_SNI
+                ConnectionFilter.QUIC -> (f.protocol == Formatters.PROTO_UDP && f.dstPort == 443) || f.domainSource == DomainSource.QUIC_SNI
                 ConnectionFilter.HTTP -> f.dstPort == 80 || f.domainSource == DomainSource.HTTP_HOST
             }
             if (!matchesFilter) return@filter false
@@ -202,6 +212,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setTargetApp(pkg: String, label: String) = settingsStore.setTargetApp(pkg, label)
     fun setRetentionDays(days: Int) = settingsStore.setRetentionDays(days)
     fun setTlsInspectionEnabled(enabled: Boolean) = settingsStore.setTlsInspectionEnabled(enabled)
+    fun toggleInspectionPackage(pkg: String) = settingsStore.toggleInspectionPackage(pkg)
+    fun clearInspectionPackages() = settingsStore.setInspectionPackages(emptySet())
     fun setMaskSensitiveHeaders(enabled: Boolean) = settingsStore.setMaskSensitiveHeaders(enabled)
 
     fun clearAllLogs(onDone: () -> Unit) {
@@ -222,7 +234,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val result = withContext(Dispatchers.IO) {
                 val flows = dao.getAllFlowsForExport()
                 val dns = dao.getAllDnsForExport()
-                ExportManager.exportConnections(app, uri, format, flows, dns)
+                val http = dao.getAllHttpForExport()
+                ExportManager.exportConnections(app, uri, format, flows, dns, http)
             }
             onComplete(result)
         }

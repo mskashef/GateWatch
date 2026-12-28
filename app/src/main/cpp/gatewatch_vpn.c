@@ -161,18 +161,6 @@ static int cb_on_connection_open(zdtun_t *tun, zdtun_conn_t *conn_info) {
     }
 
     uint16_t dst_port_host = ntohs(tuple->dst_port);
-    if (ctx->mitm_port > 0) {
-        // Drop QUIC/HTTP3 (UDP/443) so clients fall back cleanly to TCP/443 during inspection
-        if (tuple->ipproto == IPPROTO_UDP && dst_port_host == 443) {
-            return 1;
-        }
-        // Route standard HTTP/HTTPS TCP flows to the local loopback inspection proxy
-        if (tuple->ipproto == IPPROTO_TCP &&
-            (dst_port_host == 443 || dst_port_host == 80 || dst_port_host == 8443 || dst_port_host == 8080)) {
-            zdtun_conn_proxy(conn_info);
-        }
-    }
-
     gw_flow_t *flow = (gw_flow_t *)calloc(1, sizeof(gw_flow_t));
     if (!flow) {
         return 1; // drop connection if out of memory
@@ -181,7 +169,7 @@ static int cb_on_connection_open(zdtun_t *tun, zdtun_conn_t *conn_info) {
     int64_t now_ms = now_epoch_ms();
     flow->flow_id = ++ctx->next_flow_id;
     flow->src_port = ntohs(tuple->src_port);
-    flow->dst_port = ntohs(tuple->dst_port);
+    flow->dst_port = dst_port_host;
     flow->ipproto = tuple->ipproto;
     flow->last_seen_ms = now_ms;
     flow->dirty = 1;
@@ -195,11 +183,12 @@ static int cb_on_connection_open(zdtun_t *tun, zdtun_conn_t *conn_info) {
     format_ip(tuple->ipver, &src_copy, src_ip, sizeof(src_ip));
     format_ip(tuple->ipver, &dst_copy, dst_ip, sizeof(dst_ip));
 
+    jint action = 0; // 0=normal, 1=inspect via SOCKS5 proxy, 2=drop (e.g. QUIC fallback)
     JNIEnv *env = ctx->env;
     jstring j_src = (*env)->NewStringUTF(env, src_ip);
     jstring j_dst = (*env)->NewStringUTF(env, dst_ip);
     if (j_src && j_dst) {
-        (*env)->CallVoidMethod(
+        action = (*env)->CallIntMethod(
             env,
             ctx->callbacks,
             ctx->mid_on_connection_open,
@@ -216,6 +205,15 @@ static int cb_on_connection_open(zdtun_t *tun, zdtun_conn_t *conn_info) {
     }
     if (j_src) (*env)->DeleteLocalRef(env, j_src);
     if (j_dst) (*env)->DeleteLocalRef(env, j_dst);
+
+    if (action == 2) {
+        zdtun_conn_set_userdata(conn_info, NULL);
+        free(flow);
+        return 1; // drop QUIC so inspected app falls back to TCP/443
+    }
+    if (action == 1 && ctx->mitm_port > 0) {
+        zdtun_conn_proxy(conn_info);
+    }
 
     return 0;
 }
@@ -364,7 +362,7 @@ static int init_method_ids(JNIEnv *env, gw_ctx_t *ctx) {
 
     ctx->mid_protect_socket = (*env)->GetMethodID(env, cls, "protectSocket", "(I)Z");
     ctx->mid_on_connection_open = (*env)->GetMethodID(
-        env, cls, "onConnectionOpen", "(JIILjava/lang/String;ILjava/lang/String;IJ)V"
+        env, cls, "onConnectionOpen", "(JIILjava/lang/String;ILjava/lang/String;IJ)I"
     );
     ctx->mid_on_connection_update = (*env)->GetMethodID(
         env, cls, "onConnectionUpdate", "(JIJJJJJ)V"

@@ -51,7 +51,6 @@ import androidx.core.content.ContextCompat
 import com.mskashef.gatewatch.core.AppLanguage
 import com.mskashef.gatewatch.core.LocaleManager
 import com.mskashef.gatewatch.data.ExportFormat
-import com.mskashef.gatewatch.ui.AppPickerDialog
 import com.mskashef.gatewatch.ui.AppsSummaryScreen
 import com.mskashef.gatewatch.ui.ConnectionDetailScreen
 import com.mskashef.gatewatch.ui.ConnectionsScreen
@@ -59,6 +58,7 @@ import com.mskashef.gatewatch.ui.HomeScreen
 import com.mskashef.gatewatch.ui.HttpExchangeDetailScreen
 import com.mskashef.gatewatch.ui.HttpInspectorScreen
 import com.mskashef.gatewatch.ui.MainViewModel
+import com.mskashef.gatewatch.ui.MultiAppPickerDialog
 import com.mskashef.gatewatch.ui.SettingsScreen
 import com.mskashef.gatewatch.ui.theme.GateWatchTheme
 import com.mskashef.gatewatch.vpn.GateWatchVpnService
@@ -137,6 +137,7 @@ private fun GateWatchRoot(
     val vpnState by viewModel.vpnState.collectAsState()
     val totals by viewModel.totals.collectAsState()
     val flows by viewModel.filteredFlows.collectAsState()
+    val dnsEvents by viewModel.dnsEvents.collectAsState()
     val appSummaries by viewModel.appSummaries.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
     val protocolFilter by viewModel.protocolFilter.collectAsState()
@@ -324,8 +325,7 @@ private fun GateWatchRoot(
                     isCaInstalled = isCaInstalled,
                     uidResolver = viewModel.uidResolver,
                     onStartStop = ::startOrStopVpn,
-                    onSelectMode = viewModel::setCaptureMode,
-                    onOpenAppPicker = {
+                    onOpenMultiAppPicker = {
                         viewModel.loadInstalledApps()
                         showAppPicker = true
                     },
@@ -346,6 +346,7 @@ private fun GateWatchRoot(
 
                 NavTab.CONNECTIONS -> ConnectionsScreen(
                     flows = flows,
+                    dnsEvents = dnsEvents,
                     searchQuery = searchQuery,
                     protocolFilter = protocolFilter,
                     appFilterLabel = appFilterLabel,
@@ -397,14 +398,12 @@ private fun GateWatchRoot(
     }
 
     if (showAppPicker) {
-        AppPickerDialog(
+        MultiAppPickerDialog(
             apps = installedApps,
-            selectedPackage = settings.targetPackage,
+            selectedPackages = settings.inspectionPackages,
             uidResolver = viewModel.uidResolver,
-            onSelect = { item ->
-                viewModel.setTargetApp(item.packageName, item.appName)
-                showAppPicker = false
-            },
+            onToggle = viewModel::toggleInspectionPackage,
+            onClearAll = viewModel::clearInspectionPackages,
             onDismiss = { showAppPicker = false }
         )
     }

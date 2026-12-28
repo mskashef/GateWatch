@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -41,28 +40,35 @@ import com.mskashef.gatewatch.vpn.InstalledAppItem
 import com.mskashef.gatewatch.vpn.UidResolver
 
 @Composable
-fun AppPickerDialog(
+fun MultiAppPickerDialog(
     apps: List<InstalledAppItem>,
-    selectedPackage: String?,
+    selectedPackages: Set<String>,
     uidResolver: UidResolver,
-    onSelect: (InstalledAppItem) -> Unit,
+    onToggle: (String) -> Unit,
+    onClearAll: () -> Unit,
     onDismiss: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
     var showSystem by remember { mutableStateOf(false) }
 
-    val filtered = remember(apps, query, showSystem) {
+    val filtered = remember(apps, query, showSystem, selectedPackages) {
         val q = query.trim().lowercase()
         apps.filter { app ->
-            if (!showSystem && app.isSystem) return@filter false
+            if (!showSystem && app.isSystem && app.packageName !in selectedPackages) return@filter false
             if (q.isEmpty()) return@filter true
             app.appName.lowercase().contains(q) || app.packageName.lowercase().contains(q)
-        }
+        }.sortedWith(
+            compareByDescending<InstalledAppItem> { it.packageName in selectedPackages }
+                .thenBy { it.isSystem }
+                .thenBy { it.appName.lowercase() }
+        )
     }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.picker_title)) },
+        title = {
+            Text(stringResource(R.string.picker_multi_title, selectedPackages.size))
+        },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 OutlinedTextField(
@@ -96,20 +102,24 @@ fun AppPickerDialog(
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     items(filtered, key = { it.packageName }) { item ->
-                        val isSelected = item.packageName == selectedPackage
+                        val isSelected = item.packageName in selectedPackages
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onSelect(item) }
-                                .padding(vertical = 8.dp, horizontal = 4.dp),
+                                .clickable { onToggle(item.packageName) }
+                                .padding(vertical = 6.dp, horizontal = 2.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Checkbox(
+                                checked = isSelected,
+                                onCheckedChange = { onToggle(item.packageName) }
+                            )
                             AppIconImage(
                                 packageName = item.packageName,
                                 uidResolver = uidResolver,
-                                size = 36.dp
+                                size = 34.dp
                             )
-                            Spacer(modifier = Modifier.width(12.dp))
+                            Spacer(modifier = Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = item.appName,
@@ -126,21 +136,21 @@ fun AppPickerDialog(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = Icons.Rounded.CheckCircle,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            }
                         }
                     }
                 }
             }
         },
+        dismissButton = {
+            if (selectedPackages.isNotEmpty()) {
+                TextButton(onClick = onClearAll) {
+                    Text(stringResource(R.string.action_clear))
+                }
+            }
+        },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_close))
+                Text(stringResource(R.string.action_done))
             }
         }
     )

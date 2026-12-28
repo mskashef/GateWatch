@@ -45,6 +45,7 @@ import com.mskashef.gatewatch.core.DateDisplay
 import com.mskashef.gatewatch.core.Formatters
 import com.mskashef.gatewatch.data.AppSettings
 import com.mskashef.gatewatch.data.FlowEntity
+import com.mskashef.gatewatch.inspect.DomainClassifier
 import com.mskashef.gatewatch.ui.components.AppIconImage
 import com.mskashef.gatewatch.ui.components.SectionCard
 import com.mskashef.gatewatch.ui.components.SectionRowDivider
@@ -141,6 +142,13 @@ fun ConnectionDetailScreen(
                     badgeColor = Color(0xFF00ACC1),
                     label = stringResource(R.string.detail_domain_source),
                     value = flow.domainSource
+                )
+                SectionRowDivider()
+                SettingInfoRow(
+                    icon = Icons.Rounded.Info,
+                    badgeColor = Color(0xFFE65100),
+                    label = stringResource(R.string.detail_domain_category),
+                    value = DomainClassifier.classify(flow.domain).label
                 )
                 SectionRowDivider()
                 SettingInfoRow(

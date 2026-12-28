@@ -20,41 +20,69 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedDeque
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.SSLHandshakeException
-import javax.net.ssl.SSLParameters
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 
 /**
  * Loopback-only (127.0.0.1) SOCKS5 proxy used strictly during opt-in, temporary
- * single-app TLS/HTTP inspection.
+ * per-app TLS/HTTP inspection while ALL other apps flow untouched through zdtun.
  *
  * Security guarantees:
  * - Binds only to 127.0.0.1 on an ephemeral port (unreachable from LAN/Internet).
  * - Always verifies upstream server TLS certificates with standard system trust store.
  * - Never bypasses Android certificate pinning or user CA restrictions.
- * - Clearly records TLS_REJECTED when the target app rejects GateWatch's local CA.
+ * - Clearly records TLS_REJECTED when a selected app rejects GateWatch's local CA.
  */
 class LocalInspectionProxy(
     private val dao: GateWatchDao,
     private val caManager: LocalCaManager,
     private val protectSocket: (Socket) -> Boolean,
-    private val targetUid: Int,
-    private val targetPackage: String,
-    private val targetAppName: String,
     private val maskSensitiveHeaders: Boolean
 ) {
+    private data class PendingOwner(
+        val uid: Int,
+        val packageName: String?,
+        val appName: String,
+        val createdAtMs: Long
+    )
+
     private val running = AtomicBoolean(false)
     private val executor = Executors.newCachedThreadPool()
     private val dbScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val pendingOwners = ConcurrentHashMap<String, ConcurrentLinkedDeque<PendingOwner>>()
 
     @Volatile
     private var serverSocket: ServerSocket? = null
 
     var listeningPort: Int = 0
         private set
+
+    fun registerPendingFlow(
+        dstIp: String,
+        dstPort: Int,
+        uid: Int,
+        packageName: String?,
+        appName: String
+    ) {
+        val key = "$dstIp:$dstPort"
+        val queue = pendingOwners.getOrPut(key) { ConcurrentLinkedDeque() }
+        queue.addLast(PendingOwner(uid, packageName, appName, System.currentTimeMillis()))
+        // Trim stale entries older than 15 seconds
+        val cutoff = System.currentTimeMillis() - 15_000L
+        while (queue.peekFirst()?.createdAtMs?.let { it < cutoff } == true) {
+            queue.pollFirst()
+        }
+    }
+
+    private fun consumeOwner(dstHost: String, dstPort: Int): PendingOwner {
+        val queue = pendingOwners["$dstHost:$dstPort"]
+        return queue?.pollFirst() ?: PendingOwner(-1, null, "Inspected App", System.currentTimeMillis())
+    }
 
     fun start(): Int {
         if (!running.compareAndSet(false, true)) return listeningPort
@@ -63,7 +91,7 @@ class LocalInspectionProxy(
         ss.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 64)
         serverSocket = ss
         listeningPort = ss.localPort
-        Log.i(TAG, "LocalInspectionProxy listening on 127.0.0.1:$listeningPort for $targetPackage")
+        Log.i(TAG, "LocalInspectionProxy listening on 127.0.0.1:$listeningPort")
 
         executor.execute {
             while (running.get()) {
@@ -89,6 +117,7 @@ class LocalInspectionProxy(
             client.soTimeout = 30_000
             val target = performSocks5Handshake(client) ?: return
             val (dstHost, dstPort) = target
+            val owner = consumeOwner(dstHost, dstPort)
 
             val rawUpstream = Socket()
             if (!protectSocket(rawUpstream)) {
@@ -112,13 +141,14 @@ class LocalInspectionProxy(
 
             if (isTls) {
                 val sni = TlsSniParser.extractSni(firstBytes) ?: dstHost
-                handleTlsMitm(client, clientIn, rawUpstream, sni, dstHost, dstPort)
+                handleTlsMitm(client, clientIn, rawUpstream, owner, sni, dstHost, dstPort)
             } else if (looksLikeHttp(firstBytes)) {
                 handleHttpLoop(
                     clientIn = clientIn,
                     clientOut = client.getOutputStream(),
                     upstreamIn = BufferedInputStream(rawUpstream.getInputStream(), 16384),
                     upstreamOut = rawUpstream.getOutputStream(),
+                    owner = owner,
                     scheme = "http",
                     host = dstHost,
                     port = dstPort,
@@ -140,6 +170,7 @@ class LocalInspectionProxy(
         client: Socket,
         clientIn: BufferedInputStream,
         rawUpstream: Socket,
+        owner: PendingOwner,
         sni: String,
         dstIp: String,
         dstPort: Int
@@ -158,6 +189,7 @@ class LocalInspectionProxy(
             }
         } catch (e: Exception) {
             recordEvent(
+                owner = owner,
                 scheme = "https",
                 host = sni,
                 port = dstPort,
@@ -186,6 +218,7 @@ class LocalInspectionProxy(
             }
         } catch (e: SSLHandshakeException) {
             recordEvent(
+                owner = owner,
                 scheme = "https",
                 host = sni,
                 port = dstPort,
@@ -200,6 +233,7 @@ class LocalInspectionProxy(
             return
         } catch (e: Exception) {
             recordEvent(
+                owner = owner,
                 scheme = "https",
                 host = sni,
                 port = dstPort,
@@ -222,6 +256,7 @@ class LocalInspectionProxy(
                 clientOut = clientSslStream.outputStream,
                 upstreamIn = decUpstreamIn,
                 upstreamOut = upstreamSsl.outputStream,
+                owner = owner,
                 scheme = "https",
                 host = sni,
                 port = dstPort,
@@ -238,6 +273,7 @@ class LocalInspectionProxy(
         clientOut: OutputStream,
         upstreamIn: BufferedInputStream,
         upstreamOut: OutputStream,
+        owner: PendingOwner,
         scheme: String,
         host: String,
         port: Int,
@@ -256,6 +292,7 @@ class LocalInspectionProxy(
             val respCode = resp?.pathOrCode?.toIntOrNull() ?: 0
 
             recordEvent(
+                owner = owner,
                 scheme = scheme,
                 host = reqHost,
                 port = port,
@@ -366,6 +403,7 @@ class LocalInspectionProxy(
     }
 
     private fun recordEvent(
+        owner: PendingOwner,
         scheme: String,
         host: String,
         port: Int,
@@ -388,9 +426,9 @@ class LocalInspectionProxy(
             runCatching {
                 dao.insertHttpExchange(
                     HttpExchangeEntity(
-                        uid = targetUid,
-                        packageName = targetPackage,
-                        appName = targetAppName,
+                        uid = owner.uid,
+                        packageName = owner.packageName,
+                        appName = owner.appName,
                         scheme = scheme,
                         host = host,
                         port = port,

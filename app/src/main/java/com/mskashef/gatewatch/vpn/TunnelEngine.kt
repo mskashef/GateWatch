@@ -12,7 +12,13 @@ interface NativeTunnelCallbacks {
         dstIp: String,
         dstPort: Int,
         startedAtMs: Long
-    )
+    ): Int
+
+    companion object {
+        const val ACTION_NORMAL = 0
+        const val ACTION_INSPECT_PROXY = 1
+        const val ACTION_DROP_QUIC = 2
+    }
 
     fun onConnectionUpdate(
         flowId: Long,

@@ -8,6 +8,7 @@ object DomainSource {
     const val UNKNOWN = "UNKNOWN"
     const val DNS = "DNS"
     const val TLS_SNI = "TLS_SNI"
+    const val QUIC_SNI = "QUIC_SNI"
     const val HTTP_HOST = "HTTP_HOST"
 }
 

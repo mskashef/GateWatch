@@ -9,6 +9,7 @@ import com.mskashef.gatewatch.data.FlowEntity
 import com.mskashef.gatewatch.data.GateWatchDao
 import com.mskashef.gatewatch.inspect.DnsParser
 import com.mskashef.gatewatch.inspect.HttpHostParser
+import com.mskashef.gatewatch.inspect.QuicSniParser
 import com.mskashef.gatewatch.inspect.TlsSniParser
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +37,7 @@ data class VpnRuntimeState(
     val activeFlows: Int = 0,
     val totalFlows: Int = 0,
     val tlsInspectionActive: Boolean = false,
+    val inspectedAppCount: Int = 0,
     val lastError: String? = null
 )
 
@@ -62,6 +64,8 @@ class FlowTracker(
     private val protectFn: (Int) -> Boolean,
     private val singleAppPackage: String?,
     private val singleAppUid: Int?,
+    private val inspectedUids: Set<Int> = emptySet(),
+    private val inspectionProxy: LocalInspectionProxy? = null,
     private val retentionDays: Int
 ) : NativeTunnelCallbacks {
 
@@ -167,7 +171,7 @@ class FlowTracker(
         dstIp: String,
         dstPort: Int,
         startedAtMs: Long
-    ) {
+    ): Int {
         val identity = uidResolver.resolveUid(
             protocol = protocol,
             srcIp = srcIp,
@@ -177,6 +181,43 @@ class FlowTracker(
             singleAppPackage = singleAppPackage,
             singleAppUid = singleAppUid
         )
+
+        // Selective per-app HTTPS/HTTP inspection while ALL apps keep flowing normally
+        val shouldInspect = inspectionProxy != null && identity.uid in inspectedUids
+        if (shouldInspect) {
+            if (protocol == Formatters.PROTO_UDP && dstPort == 443) {
+                return NativeTunnelCallbacks.ACTION_DROP_QUIC
+            }
+            if (protocol == Formatters.PROTO_TCP && dstPort in INSPECTED_TCP_PORTS) {
+                val cachedDomain = ipToDomainCache[dstIp]
+                val flow = ActiveFlow(
+                    nativeId = flowId,
+                    uid = identity.uid,
+                    packageName = identity.packageName,
+                    appName = identity.appName,
+                    protocol = protocol,
+                    ipVersion = ipVersion,
+                    srcIp = srcIp,
+                    srcPort = srcPort,
+                    dstIp = dstIp,
+                    dstPort = dstPort,
+                    domain = cachedDomain,
+                    domainSource = if (cachedDomain != null) DomainSource.DNS else DomainSource.UNKNOWN,
+                    startedAt = startedAtMs,
+                    lastSeenAt = startedAtMs
+                )
+                activeFlows[flowId] = flow
+                totalFlows.incrementAndGet()
+                inspectionProxy?.registerPendingFlow(
+                    dstIp = dstIp,
+                    dstPort = dstPort,
+                    uid = identity.uid,
+                    packageName = identity.packageName,
+                    appName = identity.appName
+                )
+                return NativeTunnelCallbacks.ACTION_INSPECT_PROXY
+            }
+        }
 
         val cachedDomain = if (dstPort != 53) ipToDomainCache[dstIp] else null
         val flow = ActiveFlow(
@@ -197,6 +238,7 @@ class FlowTracker(
         )
         activeFlows[flowId] = flow
         totalFlows.incrementAndGet()
+        return NativeTunnelCallbacks.ACTION_NORMAL
     }
 
     override fun onConnectionUpdate(
@@ -317,6 +359,14 @@ class FlowTracker(
                 flow.dirty = true
                 return true
             }
+        } else if (protocol == Formatters.PROTO_UDP && dstPort == 443) {
+            val quicSni = QuicSniParser.extractSni(payload)
+            if (quicSni != null) {
+                flow.domain = quicSni
+                flow.domainSource = DomainSource.QUIC_SNI
+                flow.dirty = true
+                return true
+            }
         }
 
         return false
@@ -386,5 +436,6 @@ class FlowTracker(
 
     companion object {
         private const val TAG = "FlowTracker"
+        private val INSPECTED_TCP_PORTS = setOf(80, 443, 8080, 8443)
     }
 }

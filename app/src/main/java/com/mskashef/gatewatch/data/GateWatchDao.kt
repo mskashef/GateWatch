@@ -88,6 +88,12 @@ interface GateWatchDao {
     @Query("SELECT * FROM http_exchanges ORDER BY timestamp DESC LIMIT :limit")
     fun observeRecentHttpExchanges(limit: Int = 300): Flow<List<HttpExchangeEntity>>
 
+    @Query("SELECT * FROM http_exchanges ORDER BY timestamp DESC")
+    suspend fun getAllHttpForExport(): List<HttpExchangeEntity>
+
+    @Query("SELECT DISTINCT domain FROM connections WHERE uid = :uid AND domain IS NOT NULL")
+    fun observeDomainsForUid(uid: Int): Flow<List<String>>
+
     @Query("DELETE FROM http_exchanges WHERE timestamp < :cutoffMs")
     suspend fun pruneHttpOlderThan(cutoffMs: Long): Int
 

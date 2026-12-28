@@ -16,6 +16,7 @@
     <string name="notif_text_all_apps">ثبت متادیتای شبکه برای همهٔ برنامه‌های گوشی</string>
     <string name="notif_text_single_app">پایش متادیتا فقط برای %1$s</string>
     <string name="notif_text_tls_inspect">بازرسی HTTPS فعال برای %1$s</string>
+    <string name="notif_text_tls_inspect_multi">پایش همهٔ اپ‌ها · بازرسی %1$d برنامهٔ انتخاب‌شده</string>
 
     <!-- Actions -->
     <string name="action_start">شروع پایش</string>
@@ -25,6 +26,7 @@
     <string name="action_cancel">انصراف</string>
     <string name="action_close">بستن</string>
     <string name="action_select">انتخاب</string>
+    <string name="action_done">تأیید</string>
     <string name="action_choose_app">انتخاب برنامه</string>
     <string name="action_export_csv">خروجی CSV</string>
     <string name="action_export_json">خروجی JSON</string>
@@ -32,6 +34,8 @@
     <!-- Home -->
     <string name="home_status_active">پایش فعال است</string>
     <string name="home_status_inactive">پایش متوقف است</string>
+    <string name="home_status_subtitle_inspect">پایش همهٔ اپ‌ها · بازرسی %1$d برنامهٔ انتخاب‌شده</string>
+    <string name="home_all_apps_always_on">متادیتای همهٔ برنامه‌ها همیشه ثبت می‌شود (نام اپ/UID، DNS، TLS SNI، QUIC SNI، IP، پورت، حجم و ردیاب‌ها). در بخش پایین می‌توانی یک یا چند برنامه را برای بازرسی و رمزگشایی HTTP/HTTPS انتخاب کنی.</string>
     <string name="home_local_badge">کاملاً محلی · بدون سرور · فقط متادیتا</string>
     <string name="home_mode_title">حالت پایش</string>
     <string name="home_mode_all_apps">همهٔ برنامه‌ها</string>
@@ -54,7 +58,16 @@
 
     <!-- Connections -->
     <string name="search_connections_hint">جستجوی دامنه، IP، نام برنامه یا پورت…</string>
+    <string name="tab_flows">اتصالات</string>
+    <string name="tab_dns">DNS</string>
     <string name="filter_all">همه</string>
+    <string name="filter_trackers">ردیاب‌ها</string>
+    <string name="dns_empty">هنوز درخواست DNS ثبت نشده است.</string>
+    <string name="detail_domain_category">دسته‌بندی مقصد</string>
+    <string name="picker_multi_title">برنامه‌های بازرسی (%1$d انتخاب‌شده)</string>
+    <string name="tls_toggle_desc_multi">سایر برنامه‌ها بدون بازرسی و با ثبت متادیتای کامل به کار خود ادامه می‌دهند.</string>
+    <string name="tls_selected_apps_title">برنامه‌های انتخاب‌شده (%1$d)</string>
+    <string name="tls_selected_apps_desc">برای انتخاب یک یا چند برنامه جهت بازرسی HTTP/HTTPS بزن</string>
     <string name="empty_connections">هنوز اتصالی ثبت نشده است. برای ثبت متادیتای شبکه پایش را شروع کنید.</string>
     <string name="empty_filtered">موردی مطابق فیلتر پیدا نشد.</string>
     <string name="domain_unknown">بدون دامنه (IP مستقیم)</string>

@@ -46,20 +46,23 @@ class GateWatchVpnService : VpnService() {
     private fun startMonitoring() {
         val app = application as GateWatchApp
         val settings = app.settingsStore.settings.value
-        val mode = settings.captureMode
-        val targetPkg = if (mode == CaptureMode.SINGLE_APP) settings.targetPackage else null
-        val targetName = if (mode == CaptureMode.SINGLE_APP) settings.targetAppName else null
 
-        if (mode == CaptureMode.SINGLE_APP && targetPkg.isNullOrBlank()) {
-            VpnStatusBus.resetStopped("No app selected for single-app filter mode.")
-            stopSelf()
-            return
+        // Always monitor metadata for ALL apps (excluding GateWatch itself).
+        // Alongside that, any apps selected in inspectionPackages are selectively routed
+        // through the local loopback HTTPS/HTTP inspection proxy when enabled.
+        val inspectedPackages = if (settings.tlsInspectionEnabled) {
+            settings.inspectionPackages
+        } else {
+            emptySet()
         }
+        val inspectedUids = inspectedPackages
+            .mapNotNull { pkg -> app.uidResolver.getUidForPackage(pkg) }
+            .toSet()
+        val enableTlsInspection = inspectedUids.isNotEmpty()
 
         val localizedCtx = LocaleManager.wrapContext(this, settings.language)
         ensureChannel(localizedCtx)
-        val enableTlsInspection = mode == CaptureMode.SINGLE_APP && settings.tlsInspectionEnabled && !targetPkg.isNullOrBlank()
-        val notification = buildNotification(localizedCtx, mode, targetName ?: targetPkg, enableTlsInspection)
+        val notification = buildNotification(localizedCtx, inspectedUids.size, enableTlsInspection)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
@@ -77,27 +80,9 @@ class GateWatchVpnService : VpnService() {
             .addRoute("::", 0)
             .setBlocking(false)
 
-        // Android forbids calling addAllowedApplication() and addDisallowedApplication() together:
-        // - SINGLE_APP: allow only targetPkg (GateWatch itself is automatically excluded).
-        // - ALL_APPS: disallow GateWatch itself to prevent VPN routing loops.
-        if (targetPkg != null) {
-            val allowError = runCatching {
-                builder.addAllowedApplication(targetPkg)
-                null
-            }.getOrElse { it }
-            if (allowError != null) {
-                Log.e(TAG, "addAllowedApplication($targetPkg) failed", allowError)
-                VpnStatusBus.resetStopped(
-                    "Unable to filter app ($targetPkg): ${allowError.message ?: allowError.javaClass.simpleName}"
-                )
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
-                return
-            }
-        } else {
-            runCatching { builder.addDisallowedApplication(packageName) }
-                .onFailure { Log.e(TAG, "addDisallowedApplication($packageName) failed", it) }
-        }
+        // Exclude GateWatch itself to prevent VPN routing loops
+        runCatching { builder.addDisallowedApplication(packageName) }
+            .onFailure { Log.e(TAG, "addDisallowedApplication($packageName) failed", it) }
 
         val pfd = runCatching { builder.establish() }.getOrNull()
         if (pfd == null) {
@@ -108,26 +93,13 @@ class GateWatchVpnService : VpnService() {
         }
 
         vpnInterface = pfd
-        val singleAppUid = if (targetPkg != null) app.uidResolver.getUidForPackage(targetPkg) else null
-        val flowTracker = FlowTracker(
-            dao = app.database.dao(),
-            uidResolver = app.uidResolver,
-            protectFn = { fd -> protect(fd) },
-            singleAppPackage = targetPkg,
-            singleAppUid = singleAppUid,
-            retentionDays = settings.retentionDays
-        )
-        tracker = flowTracker
-
         var mitmPort = 0
-        if (enableTlsInspection && targetPkg != null && singleAppUid != null) {
+        var proxyRef: LocalInspectionProxy? = null
+        if (enableTlsInspection) {
             val proxy = LocalInspectionProxy(
                 dao = app.database.dao(),
                 caManager = app.caManager,
                 protectSocket = { sock -> protect(sock) },
-                targetUid = singleAppUid,
-                targetPackage = targetPkg,
-                targetAppName = targetName ?: targetPkg,
                 maskSensitiveHeaders = settings.maskSensitiveHeaders
             )
             mitmPort = runCatching { proxy.start() }.getOrElse { err ->
@@ -135,9 +107,22 @@ class GateWatchVpnService : VpnService() {
                 0
             }
             if (mitmPort > 0) {
+                proxyRef = proxy
                 inspectionProxy = proxy
             }
         }
+
+        val flowTracker = FlowTracker(
+            dao = app.database.dao(),
+            uidResolver = app.uidResolver,
+            protectFn = { fd -> protect(fd) },
+            singleAppPackage = null,
+            singleAppUid = null,
+            inspectedUids = if (mitmPort > 0) inspectedUids else emptySet(),
+            inspectionProxy = proxyRef,
+            retentionDays = settings.retentionDays
+        )
+        tracker = flowTracker
 
         val zdtunEngine = runCatching { ZdtunEngine() }.getOrElse { err ->
             Log.e(TAG, "Failed to load native zdtun library", err)
@@ -157,11 +142,12 @@ class GateWatchVpnService : VpnService() {
         VpnStatusBus.update {
             VpnRuntimeState(
                 isRunning = true,
-                captureMode = mode,
-                targetPackage = targetPkg,
-                targetAppName = targetName ?: targetPkg,
+                captureMode = CaptureMode.ALL_APPS,
+                targetPackage = null,
+                targetAppName = null,
                 startedAtMs = startedAt,
-                tlsInspectionActive = mitmPort > 0
+                tlsInspectionActive = mitmPort > 0,
+                inspectedAppCount = if (mitmPort > 0) inspectedUids.size else 0
             )
         }
 
@@ -230,8 +216,7 @@ class GateWatchVpnService : VpnService() {
 
     private fun buildNotification(
         context: Context,
-        mode: CaptureMode,
-        targetLabel: String?,
+        inspectedAppCount: Int,
         tlsInspectionActive: Boolean
     ): Notification {
         val openIntent = Intent(this, MainActivity::class.java).apply {
@@ -254,13 +239,10 @@ class GateWatchVpnService : VpnService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val text = when {
-            tlsInspectionActive && targetLabel != null ->
-                context.getString(R.string.notif_text_tls_inspect, targetLabel)
-            mode == CaptureMode.SINGLE_APP && targetLabel != null ->
-                context.getString(R.string.notif_text_single_app, targetLabel)
-            else ->
-                context.getString(R.string.notif_text_all_apps)
+        val text = if (tlsInspectionActive && inspectedAppCount > 0) {
+            context.getString(R.string.notif_text_tls_inspect_multi, inspectedAppCount)
+        } else {
+            context.getString(R.string.notif_text_all_apps)
         }
 
         return NotificationCompat.Builder(context, CHANNEL_ID)

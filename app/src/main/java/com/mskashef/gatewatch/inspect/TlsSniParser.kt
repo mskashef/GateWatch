@@ -21,7 +21,18 @@ object TlsSniParser {
 
         val recordLen = readU16(payload, 3)
         val recordEnd = (5 + recordLen).coerceAtMost(payload.size)
-        var pos = 5
+        return parseClientHelloAt(payload, 5, recordEnd)
+    }
+
+    /**
+     * Extracts SNI directly from a bare TLS Handshake ClientHello message (used by QUIC CRYPTO frames).
+     */
+    fun extractSniFromHandshakeMessage(handshake: ByteArray): String? {
+        return parseClientHelloAt(handshake, 0, handshake.size)
+    }
+
+    private fun parseClientHelloAt(payload: ByteArray, start: Int, recordEnd: Int): String? {
+        var pos = start
         if (pos + 4 > recordEnd) return null
 
         val handshakeType = payload[pos].toInt() and 0xFF

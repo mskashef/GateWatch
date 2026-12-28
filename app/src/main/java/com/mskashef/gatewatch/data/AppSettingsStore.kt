@@ -40,6 +40,7 @@ data class AppSettings(
     val targetAppName: String?,
     val retentionDays: Int,
     val tlsInspectionEnabled: Boolean,
+    val inspectionPackages: Set<String>,
     val maskSensitiveHeaders: Boolean
 )
 
@@ -57,16 +58,24 @@ class AppSettingsStore(context: Context) {
         } else {
             LocaleManager.resolveInitialLanguage(appContext)
         }
+        val rawInspectSet = prefs.getStringSet(KEY_INSPECTION_PACKAGES, null)
+        val savedTargetPkg = prefs.getString(KEY_TARGET_PKG, null)
+        val inspectionPackages = when {
+            rawInspectSet != null -> rawInspectSet.toSet()
+            !savedTargetPkg.isNullOrBlank() -> setOf(savedTargetPkg)
+            else -> emptySet()
+        }
         return AppSettings(
             language = language,
             themeMode = ThemeMode.fromKey(prefs.getString(KEY_THEME, null)),
             dynamicColor = prefs.getBoolean(KEY_DYNAMIC_COLOR, true),
             calendarType = CalendarType.fromKey(prefs.getString(KEY_CALENDAR, null)),
             captureMode = CaptureMode.fromKey(prefs.getString(KEY_CAPTURE_MODE, null)),
-            targetPackage = prefs.getString(KEY_TARGET_PKG, null),
+            targetPackage = savedTargetPkg,
             targetAppName = prefs.getString(KEY_TARGET_NAME, null),
             retentionDays = prefs.getInt(KEY_RETENTION_DAYS, 14).coerceIn(1, 365),
             tlsInspectionEnabled = prefs.getBoolean(KEY_TLS_INSPECTION, false),
+            inspectionPackages = inspectionPackages,
             maskSensitiveHeaders = prefs.getBoolean(KEY_MASK_HEADERS, true)
         )
     }
@@ -109,6 +118,18 @@ class AppSettingsStore(context: Context) {
         putBoolean(KEY_TLS_INSPECTION, enabled)
     }
 
+    fun setInspectionPackages(packages: Set<String>) = update {
+        putStringSet(KEY_INSPECTION_PACKAGES, packages.toSet())
+    }
+
+    fun toggleInspectionPackage(pkg: String) {
+        val current = _settings.value.inspectionPackages.toMutableSet()
+        if (!current.add(pkg)) {
+            current.remove(pkg)
+        }
+        setInspectionPackages(current)
+    }
+
     fun setMaskSensitiveHeaders(enabled: Boolean) = update {
         putBoolean(KEY_MASK_HEADERS, enabled)
     }
@@ -124,6 +145,7 @@ class AppSettingsStore(context: Context) {
         private const val KEY_TARGET_NAME = "target_app_name"
         private const val KEY_RETENTION_DAYS = "retention_days"
         private const val KEY_TLS_INSPECTION = "tls_inspection_enabled"
+        private const val KEY_INSPECTION_PACKAGES = "inspection_packages"
         private const val KEY_MASK_HEADERS = "mask_sensitive_headers"
     }
 }
