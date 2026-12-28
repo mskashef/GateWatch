@@ -1,0 +1,346 @@
+package com.mskashef.gatewatch
+
+import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.VpnService
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.core.content.ContextCompat
+import com.mskashef.gatewatch.core.AppLanguage
+import com.mskashef.gatewatch.core.LocaleManager
+import com.mskashef.gatewatch.data.ExportFormat
+import com.mskashef.gatewatch.ui.AppPickerDialog
+import com.mskashef.gatewatch.ui.AppsSummaryScreen
+import com.mskashef.gatewatch.ui.ConnectionDetailScreen
+import com.mskashef.gatewatch.ui.ConnectionsScreen
+import com.mskashef.gatewatch.ui.HomeScreen
+import com.mskashef.gatewatch.ui.MainViewModel
+import com.mskashef.gatewatch.ui.SettingsScreen
+import com.mskashef.gatewatch.ui.theme.GateWatchTheme
+import com.mskashef.gatewatch.vpn.GateWatchVpnService
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private enum class NavTab(val labelRes: Int, val icon: ImageVector) {
+    HOME(R.string.nav_home, Icons.Rounded.Shield),
+    CONNECTIONS(R.string.nav_connections, Icons.Rounded.SwapVert),
+    APPS(R.string.nav_apps, Icons.Rounded.Apps),
+    SETTINGS(R.string.nav_settings, Icons.Rounded.Settings)
+}
+
+class MainActivity : ComponentActivity() {
+    private val viewModel: MainViewModel by viewModels()
+
+    override fun attachBaseContext(newBase: Context) {
+        val settingsStore = (newBase.applicationContext as? GateWatchApp)?.settingsStore
+        val lang = settingsStore?.settings?.value?.language ?: LocaleManager.resolveInitialLanguage(newBase)
+        super.attachBaseContext(LocaleManager.wrapContext(newBase, lang))
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            val settings by viewModel.settings.collectAsState()
+            val layoutDirection = if (settings.language == AppLanguage.PERSIAN) {
+                LayoutDirection.Rtl
+            } else {
+                LayoutDirection.Ltr
+            }
+            val localizedContext = remember(settings.language) {
+                LocaleManager.wrapContext(this, settings.language)
+            }
+
+            CompositionLocalProvider(
+                LocalLayoutDirection provides layoutDirection,
+                LocalContext provides localizedContext
+            ) {
+                GateWatchTheme(
+                    themeMode = settings.themeMode,
+                    dynamicColor = settings.dynamicColor
+                ) {
+                    GateWatchRoot(
+                        activity = this,
+                        viewModel = viewModel,
+                        onLanguageChanged = { lang ->
+                            viewModel.setLanguage(lang)
+                            recreate()
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun GateWatchRoot(
+    activity: Activity,
+    viewModel: MainViewModel,
+    onLanguageChanged: (AppLanguage) -> Unit
+) {
+    val settings by viewModel.settings.collectAsState()
+    val vpnState by viewModel.vpnState.collectAsState()
+    val totals by viewModel.totals.collectAsState()
+    val flows by viewModel.filteredFlows.collectAsState()
+    val appSummaries by viewModel.appSummaries.collectAsState()
+    val searchQuery by viewModel.searchQuery.collectAsState()
+    val protocolFilter by viewModel.protocolFilter.collectAsState()
+    val appFilterLabel by viewModel.appFilterLabel.collectAsState()
+    val installedApps by viewModel.installedApps.collectAsState()
+    val selectedFlow by viewModel.selectedFlow.collectAsState()
+    val flowCount by viewModel.flowCount.collectAsState()
+    val dnsCount by viewModel.dnsCount.collectAsState()
+
+    var currentTab by remember { mutableStateOf(NavTab.HOME) }
+    var showAppPicker by remember { mutableStateOf(false) }
+    var pendingExportFormat by remember { mutableStateOf<ExportFormat?>(null) }
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+
+    val vpnPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            GateWatchVpnService.start(activity)
+        } else {
+            scope.launch {
+                snackbarHostState.showSnackbar(context.getString(R.string.home_vpn_denied))
+            }
+        }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        val prepareIntent = VpnService.prepare(activity)
+        if (prepareIntent != null) {
+            vpnPermissionLauncher.launch(prepareIntent)
+        } else {
+            GateWatchVpnService.start(activity)
+        }
+    }
+
+    val exportCsvLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(ExportFormat.CSV.mimeType)
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportLogs(uri, ExportFormat.CSV) { res ->
+                scope.launch {
+                    val msg = res.fold(
+                        onSuccess = { context.getString(R.string.export_success, it) },
+                        onFailure = { context.getString(R.string.export_failed, it.message ?: "error") }
+                    )
+                    snackbarHostState.showSnackbar(msg)
+                }
+            }
+        }
+        pendingExportFormat = null
+    }
+
+    val exportJsonLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(ExportFormat.JSON.mimeType)
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportLogs(uri, ExportFormat.JSON) { res ->
+                scope.launch {
+                    val msg = res.fold(
+                        onSuccess = { context.getString(R.string.export_success, it) },
+                        onFailure = { context.getString(R.string.export_failed, it.message ?: "error") }
+                    )
+                    snackbarHostState.showSnackbar(msg)
+                }
+            }
+        }
+        pendingExportFormat = null
+    }
+
+    fun startOrStopVpn() {
+        if (vpnState.isRunning) {
+            GateWatchVpnService.stop(activity)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        val prepareIntent = VpnService.prepare(activity)
+        if (prepareIntent != null) {
+            vpnPermissionLauncher.launch(prepareIntent)
+        } else {
+            GateWatchVpnService.start(activity)
+        }
+    }
+
+    fun triggerExport(format: ExportFormat) {
+        pendingExportFormat = format
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+        val filename = "gatewatch-$stamp.${format.extension}"
+        if (format == ExportFormat.CSV) {
+            exportCsvLauncher.launch(filename)
+        } else {
+            exportJsonLauncher.launch(filename)
+        }
+    }
+
+    val detail = selectedFlow
+    if (detail != null) {
+        ConnectionDetailScreen(
+            flow = detail,
+            settings = settings,
+            uidResolver = viewModel.uidResolver,
+            onBack = { viewModel.selectFlow(null) }
+        )
+        return
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    val title = if (currentTab == NavTab.HOME) {
+                        stringResource(R.string.app_name)
+                    } else {
+                        stringResource(currentTab.labelRes)
+                    }
+                    Text(text = title, fontWeight = FontWeight.Bold)
+                }
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        bottomBar = {
+            NavigationBar {
+                NavTab.entries.forEach { tab ->
+                    NavigationBarItem(
+                        selected = currentTab == tab,
+                        onClick = { currentTab = tab },
+                        icon = { Icon(tab.icon, contentDescription = stringResource(tab.labelRes)) },
+                        label = { Text(stringResource(tab.labelRes), maxLines = 1) }
+                    )
+                }
+            }
+        }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            when (currentTab) {
+                NavTab.HOME -> HomeScreen(
+                    settings = settings,
+                    vpnState = vpnState,
+                    totals = totals,
+                    uidResolver = viewModel.uidResolver,
+                    onStartStop = ::startOrStopVpn,
+                    onSelectMode = viewModel::setCaptureMode,
+                    onOpenAppPicker = {
+                        viewModel.loadInstalledApps()
+                        showAppPicker = true
+                    }
+                )
+
+                NavTab.CONNECTIONS -> ConnectionsScreen(
+                    flows = flows,
+                    searchQuery = searchQuery,
+                    protocolFilter = protocolFilter,
+                    appFilterLabel = appFilterLabel,
+                    settings = settings,
+                    uidResolver = viewModel.uidResolver,
+                    onSearchChange = viewModel::setSearchQuery,
+                    onFilterChange = viewModel::setProtocolFilter,
+                    onClearAppFilter = { viewModel.filterByApp(null, null) },
+                    onSelectFlow = viewModel::selectFlow
+                )
+
+                NavTab.APPS -> AppsSummaryScreen(
+                    summaries = appSummaries,
+                    uidResolver = viewModel.uidResolver,
+                    onSelectApp = { summary ->
+                        viewModel.filterByApp(summary.uid, summary.appName)
+                        currentTab = NavTab.CONNECTIONS
+                    }
+                )
+
+                NavTab.SETTINGS -> SettingsScreen(
+                    settings = settings,
+                    flowCount = flowCount,
+                    dnsCount = dnsCount,
+                    onLanguageChange = onLanguageChanged,
+                    onThemeChange = viewModel::setThemeMode,
+                    onDynamicColorChange = viewModel::setDynamicColor,
+                    onCalendarChange = viewModel::setCalendarType,
+                    onRetentionChange = viewModel::setRetentionDays,
+                    onClearLogs = {
+                        viewModel.clearAllLogs {
+                            scope.launch {
+                                snackbarHostState.showSnackbar(context.getString(R.string.logs_cleared))
+                            }
+                        }
+                    },
+                    onExport = ::triggerExport
+                )
+            }
+        }
+    }
+
+    if (showAppPicker) {
+        AppPickerDialog(
+            apps = installedApps,
+            selectedPackage = settings.targetPackage,
+            uidResolver = viewModel.uidResolver,
+            onSelect = { item ->
+                viewModel.setTargetApp(item.packageName, item.appName)
+                showAppPicker = false
+            },
+            onDismiss = { showAppPicker = false }
+        )
+    }
+}

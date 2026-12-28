@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GateWatch</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Overview</string>
+    <string name="nav_connections">Connections</string>
+    <string name="nav_apps">Apps</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Notification -->
+    <string name="notif_channel_name">Local VPN Monitor</string>
+    <string name="notif_channel_desc">Status notification while GateWatch monitors network metadata locally</string>
+    <string name="notif_title">GateWatch is monitoring locally</string>
+    <string name="notif_text_all_apps">Recording metadata for all apps on this device</string>
+    <string name="notif_text_single_app">Filtering metadata only for %1$s</string>
+
+    <!-- Actions -->
+    <string name="action_start">Start monitoring</string>
+    <string name="action_stop">Stop monitoring</string>
+    <string name="action_back">Back</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_close">Close</string>
+    <string name="action_select">Select</string>
+    <string name="action_choose_app">Choose app</string>
+    <string name="action_export_csv">Export CSV</string>
+    <string name="action_export_json">Export JSON</string>
+
+    <!-- Home -->
+    <string name="home_status_active">Monitoring active</string>
+    <string name="home_status_inactive">Monitoring stopped</string>
+    <string name="home_local_badge">100% local · No server · Metadata only</string>
+    <string name="home_mode_title">Capture mode</string>
+    <string name="home_mode_all_apps">All apps</string>
+    <string name="home_mode_single_app">Single app</string>
+    <string name="home_mode_all_desc">Captures network metadata across all apps using Android UID attribution.</string>
+    <string name="home_mode_single_desc">Routes only the chosen app through the local VPN tunnel for isolated inspection.</string>
+    <string name="home_selected_app">Target app</string>
+    <string name="home_no_app_selected">No app selected yet</string>
+    <string name="home_stat_upload">Uploaded</string>
+    <string name="home_stat_download">Downloaded</string>
+    <string name="home_stat_connections">Connections</string>
+    <string name="home_stat_domains">Domains</string>
+    <string name="home_stat_active">Active</string>
+    <string name="home_stat_apps">Apps</string>
+    <string name="home_session_title">Current session</string>
+    <string name="home_stored_title">Stored history</string>
+    <string name="home_privacy_note">No HTTPS decryption is performed in Phase 1. Domains are extracted passively from DNS, TLS SNI, and HTTP Host headers.</string>
+    <string name="home_stop_to_change_mode">Stop monitoring to change capture mode or target app.</string>
+    <string name="home_vpn_denied">VPN permission was denied.</string>
+
+    <!-- Connections -->
+    <string name="search_connections_hint">Search domain, IP, app, or port…</string>
+    <string name="filter_all">All</string>
+    <string name="empty_connections">No connections recorded yet. Start monitoring to capture network metadata.</string>
+    <string name="empty_filtered">No matching connections found.</string>
+    <string name="domain_unknown">No domain (direct IP)</string>
+    <string name="active_now">Active</string>
+
+    <!-- Connection Detail -->
+    <string name="detail_title">Connection details</string>
+    <string name="detail_section_app">Application</string>
+    <string name="detail_section_endpoint">Network endpoint</string>
+    <string name="detail_section_traffic">Traffic volume</string>
+    <string name="detail_section_timing">Timing &amp; state</string>
+    <string name="detail_app_name">App name</string>
+    <string name="detail_package">Package</string>
+    <string name="detail_uid">UID</string>
+    <string name="detail_domain">Domain</string>
+    <string name="detail_domain_source">Domain source</string>
+    <string name="detail_protocol">Protocol</string>
+    <string name="detail_source">Source</string>
+    <string name="detail_destination">Destination</string>
+    <string name="detail_service">Service</string>
+    <string name="detail_tx">Sent (TX)</string>
+    <string name="detail_rx">Received (RX)</string>
+    <string name="detail_packets">packets</string>
+    <string name="detail_status">Status</string>
+    <string name="detail_started">Started</string>
+    <string name="detail_last_seen">Last seen</string>
+    <string name="detail_duration">Duration</string>
+    <string name="detail_mode">Capture mode</string>
+
+    <!-- Apps Summary -->
+    <string name="empty_apps">No per-app network activity recorded yet.</string>
+    <string name="apps_meta_format">%1$d connections · %2$d domains</string>
+
+    <!-- App Picker -->
+    <string name="picker_title">Select target app</string>
+    <string name="picker_search_hint">Search installed apps…</string>
+    <string name="picker_show_system">Show system apps</string>
+
+    <!-- Settings -->
+    <string name="settings_section_appearance">Appearance &amp; language</string>
+    <string name="settings_section_capture">Monitoring &amp; storage</string>
+    <string name="settings_section_export">Export data</string>
+    <string name="settings_section_about">About</string>
+
+    <string name="settings_language">Language</string>
+    <string name="settings_lang_en">English (LTR)</string>
+    <string name="settings_lang_fa">فارسی (RTL)</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_system">System default</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_amoled">AMOLED black</string>
+    <string name="settings_dynamic_color">Dynamic color (Material You)</string>
+    <string name="settings_dynamic_color_desc">Match app accent colors to your wallpaper on Android 12+</string>
+    <string name="settings_calendar">Calendar</string>
+    <string name="settings_calendar_gregorian">Gregorian</string>
+    <string name="settings_calendar_jalali">Solar Hijri (Shamsi)</string>
+
+    <string name="settings_retention">History retention</string>
+    <string name="settings_retention_days">%1$d days</string>
+    <string name="settings_clear_logs">Clear recorded history</string>
+    <string name="settings_clear_logs_desc">Deletes all saved connections and DNS events from this device</string>
+    <string name="settings_clear_confirm_title">Clear all logs?</string>
+    <string name="settings_clear_confirm_body">This permanently removes %1$d connections and %2$d DNS events from the local database.</string>
+
+    <string name="settings_export_csv_desc">Save connection metadata as a spreadsheet-friendly CSV file</string>
+    <string name="settings_export_json_desc">Save connections and DNS events as structured JSON</string>
+    <string name="export_success">Exported %1$d connections successfully.</string>
+    <string name="export_failed">Export failed: %1$s</string>
+    <string name="logs_cleared">All local logs cleared.</string>
+
+    <string name="settings_engine">Network engine</string>
+    <string name="settings_engine_value">zdtun (LGPL-3.0)</string>
+    <string name="settings_privacy">Privacy model</string>
+    <string name="settings_privacy_value">Local only · No telemetry</string>
+    <string name="settings_version">Version</string>
+    <string name="settings_license">License</string>
+    <string name="settings_license_value">GPL-3.0-or-later</string>
+</resources>

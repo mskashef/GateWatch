@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GateWatch</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">نمای کلی</string>
+    <string name="nav_connections">اتصالات</string>
+    <string name="nav_apps">برنامه‌ها</string>
+    <string name="nav_settings">تنظیمات</string>
+
+    <!-- Notification -->
+    <string name="notif_channel_name">پایشگر محلی VPN</string>
+    <string name="notif_channel_desc">اعلان وضعیت هنگام پایش محلی متادیتای شبکه توسط GateWatch</string>
+    <string name="notif_title">GateWatch در حال پایش محلی است</string>
+    <string name="notif_text_all_apps">ثبت متادیتای شبکه برای همهٔ برنامه‌های گوشی</string>
+    <string name="notif_text_single_app">پایش متادیتا فقط برای %1$s</string>
+
+    <!-- Actions -->
+    <string name="action_start">شروع پایش</string>
+    <string name="action_stop">توقف پایش</string>
+    <string name="action_back">بازگشت</string>
+    <string name="action_clear">پاک‌سازی</string>
+    <string name="action_cancel">انصراف</string>
+    <string name="action_close">بستن</string>
+    <string name="action_select">انتخاب</string>
+    <string name="action_choose_app">انتخاب برنامه</string>
+    <string name="action_export_csv">خروجی CSV</string>
+    <string name="action_export_json">خروجی JSON</string>
+
+    <!-- Home -->
+    <string name="home_status_active">پایش فعال است</string>
+    <string name="home_status_inactive">پایش متوقف است</string>
+    <string name="home_local_badge">کاملاً محلی · بدون سرور · فقط متادیتا</string>
+    <string name="home_mode_title">حالت پایش</string>
+    <string name="home_mode_all_apps">همهٔ برنامه‌ها</string>
+    <string name="home_mode_single_app">تک‌برنامه</string>
+    <string name="home_mode_all_desc">متادیتای شبکهٔ همهٔ برنامه‌ها را با تشخیص دقیق UID در اندروید ثبت می‌کند.</string>
+    <string name="home_mode_single_desc">فقط ترافیک برنامهٔ انتخاب‌شده را برای بررسی ایزوله از تونل محلی عبور می‌دهد.</string>
+    <string name="home_selected_app">برنامهٔ هدف</string>
+    <string name="home_no_app_selected">هنوز برنامه‌ای انتخاب نشده است</string>
+    <string name="home_stat_upload">ارسال</string>
+    <string name="home_stat_download">دریافت</string>
+    <string name="home_stat_connections">اتصالات</string>
+    <string name="home_stat_domains">دامنه‌ها</string>
+    <string name="home_stat_active">فعال</string>
+    <string name="home_stat_apps">برنامه‌ها</string>
+    <string name="home_session_title">نشست فعلی</string>
+    <string name="home_stored_title">آمار ذخیره‌شده</string>
+    <string name="home_privacy_note">در فاز ۱ هیچ رمزگشایی HTTPS انجام نمی‌شود؛ نام دامنه‌ها فقط از DNS، TLS SNI و هدر Host استخراج می‌شود.</string>
+    <string name="home_stop_to_change_mode">برای تغییر حالت پایش یا برنامهٔ هدف ابتدا پایش را متوقف کنید.</string>
+    <string name="home_vpn_denied">مجوز VPN صادر نشد.</string>
+
+    <!-- Connections -->
+    <string name="search_connections_hint">جستجوی دامنه، IP، نام برنامه یا پورت…</string>
+    <string name="filter_all">همه</string>
+    <string name="empty_connections">هنوز اتصالی ثبت نشده است. برای ثبت متادیتای شبکه پایش را شروع کنید.</string>
+    <string name="empty_filtered">موردی مطابق فیلتر پیدا نشد.</string>
+    <string name="domain_unknown">بدون دامنه (IP مستقیم)</string>
+    <string name="active_now">فعال</string>
+
+    <!-- Connection Detail -->
+    <string name="detail_title">جزئیات اتصال</string>
+    <string name="detail_section_app">برنامه</string>
+    <string name="detail_section_endpoint">مبدأ و مقصد شبکه</string>
+    <string name="detail_section_traffic">حجم ترافیک</string>
+    <string name="detail_section_timing">زمان‌بندی و وضعیت</string>
+    <string name="detail_app_name">نام برنامه</string>
+    <string name="detail_package">نام پکیج</string>
+    <string name="detail_uid">UID</string>
+    <string name="detail_domain">دامنه</string>
+    <string name="detail_domain_source">منبع دامنه</string>
+    <string name="detail_protocol">پروتکل</string>
+    <string name="detail_source">مبدأ</string>
+    <string name="detail_destination">مقصد</string>
+    <string name="detail_service">سرویس</string>
+    <string name="detail_tx">ارسال (TX)</string>
+    <string name="detail_rx">دریافت (RX)</string>
+    <string name="detail_packets">بسته</string>
+    <string name="detail_status">وضعیت</string>
+    <string name="detail_started">شروع</string>
+    <string name="detail_last_seen">آخرین فعالیت</string>
+    <string name="detail_duration">مدت</string>
+    <string name="detail_mode">حالت پایش</string>
+
+    <!-- Apps Summary -->
+    <string name="empty_apps">هنوز فعالیتی به تفکیک برنامه ثبت نشده است.</string>
+    <string name="apps_meta_format">%1$d اتصال · %2$d دامنه</string>
+
+    <!-- App Picker -->
+    <string name="picker_title">انتخاب برنامهٔ هدف</string>
+    <string name="picker_search_hint">جستجوی برنامه‌های نصب‌شده…</string>
+    <string name="picker_show_system">نمایش برنامه‌های سیستمی</string>
+
+    <!-- Settings -->
+    <string name="settings_section_appearance">ظاهر و زبان</string>
+    <string name="settings_section_capture">پایش و ذخیره‌سازی</string>
+    <string name="settings_section_export">خروجی گرفتن از داده</string>
+    <string name="settings_section_about">درباره</string>
+
+    <string name="settings_language">زبان</string>
+    <string name="settings_lang_en">English (LTR)</string>
+    <string name="settings_lang_fa">فارسی (RTL)</string>
+    <string name="settings_theme">پوسته</string>
+    <string name="settings_theme_system">پیش‌فرض سیستم</string>
+    <string name="settings_theme_light">روشن</string>
+    <string name="settings_theme_dark">تیره</string>
+    <string name="settings_theme_amoled">مشکی AMOLED</string>
+    <string name="settings_dynamic_color">رنگ پویا (Material You)</string>
+    <string name="settings_dynamic_color_desc">هماهنگی رنگ برنامه با تصویر زمینه در اندروید ۱۲+</string>
+    <string name="settings_calendar">تقویم</string>
+    <string name="settings_calendar_gregorian">میلادی</string>
+    <string name="settings_calendar_jalali">شمسی (هجری خورشیدی)</string>
+
+    <string name="settings_retention">مدت نگهداری تاریخچه</string>
+    <string name="settings_retention_days">%1$d روز</string>
+    <string name="settings_clear_logs">پاک‌سازی تاریخچهٔ ثبت‌شده</string>
+    <string name="settings_clear_logs_desc">حذف تمام اتصالات و رویدادهای DNS ذخیره‌شده روی این دستگاه</string>
+    <string name="settings_clear_confirm_title">همهٔ گزارش‌ها پاک شوند؟</string>
+    <string name="settings_clear_confirm_body">این کار %1$d اتصال و %2$d رویداد DNS را برای همیشه از پایگاه دادهٔ محلی حذف می‌کند.</string>
+
+    <string name="settings_export_csv_desc">ذخیرهٔ متادیتای اتصالات در قالب فایل CSV مناسب اکسل</string>
+    <string name="settings_export_json_desc">ذخیرهٔ اتصالات و رویدادهای DNS در قالب ساختاریافتهٔ JSON</string>
+    <string name="export_success">%1$d اتصال با موفقیت ذخیره شد.</string>
+    <string name="export_failed">خطا در خروجی گرفتن: %1$s</string>
+    <string name="logs_cleared">تمام گزارش‌های محلی پاک شدند.</string>
+
+    <string name="settings_engine">موتور شبکه</string>
+    <string name="settings_engine_value">zdtun (LGPL-3.0)</string>
+    <string name="settings_privacy">مدل حریم خصوصی</string>
+    <string name="settings_privacy_value">کاملاً محلی · بدون تله‌متری</string>
+    <string name="settings_version">نسخه</string>
+    <string name="settings_license">مجوز</string>
+    <string name="settings_license_value">GPL-3.0-or-later</string>
+</resources>

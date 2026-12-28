@@ -1,0 +1,37 @@
+# Built application files
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Build directories
+.gradle/
+build/
+app/build/
+.cxx/
+captures/
+.externalNativeBuild/
+
+# Local machine config
+local.properties
+
+# Keystores and signing secrets (NEVER commit!)
+*.jks
+*.keystore
+signing.properties
+keystore.properties
+
+# IDE files
+.idea/
+*.iml
+.vscode/
+.kotlin/
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs & temp
+*.log
+*.tmp

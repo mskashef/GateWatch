@@ -1,0 +1,102 @@
+package com.mskashef.gatewatch.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+data class AppUsageSummary(
+    val uid: Int,
+    val packageName: String?,
+    val appName: String,
+    val connectionCount: Int,
+    val totalTxBytes: Long,
+    val totalRxBytes: Long,
+    val lastSeenAt: Long,
+    val uniqueDomains: Int
+)
+
+data class TotalsSummary(
+    val connectionCount: Int,
+    val totalTxBytes: Long,
+    val totalRxBytes: Long,
+    val uniqueApps: Int,
+    val uniqueDomains: Int
+)
+
+@Dao
+interface GateWatchDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertFlow(flow: FlowEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertFlows(flows: List<FlowEntity>)
+
+    @Update
+    suspend fun updateFlows(flows: List<FlowEntity>)
+
+    @Query("SELECT * FROM connections WHERE id = :id LIMIT 1")
+    suspend fun getFlowById(id: Long): FlowEntity?
+
+    @Query("SELECT * FROM connections ORDER BY startedAt DESC LIMIT :limit")
+    fun observeRecentFlows(limit: Int = 500): Flow<List<FlowEntity>>
+
+    @Query("SELECT * FROM connections ORDER BY startedAt DESC")
+    suspend fun getAllFlowsForExport(): List<FlowEntity>
+
+    @Query(
+        """
+        SELECT uid, packageName, appName,
+               COUNT(*) AS connectionCount,
+               COALESCE(SUM(txBytes), 0) AS totalTxBytes,
+               COALESCE(SUM(rxBytes), 0) AS totalRxBytes,
+               MAX(lastSeenAt) AS lastSeenAt,
+               COUNT(DISTINCT domain) AS uniqueDomains
+        FROM connections
+        GROUP BY uid, packageName, appName
+        ORDER BY (totalTxBytes + totalRxBytes) DESC, connectionCount DESC
+        """
+    )
+    fun observeAppSummaries(): Flow<List<AppUsageSummary>>
+
+    @Query(
+        """
+        SELECT COUNT(*) AS connectionCount,
+               COALESCE(SUM(txBytes), 0) AS totalTxBytes,
+               COALESCE(SUM(rxBytes), 0) AS totalRxBytes,
+               COUNT(DISTINCT uid) AS uniqueApps,
+               COUNT(DISTINCT domain) AS uniqueDomains
+        FROM connections
+        """
+    )
+    fun observeTotals(): Flow<TotalsSummary>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertDnsEvents(events: List<DnsEntity>)
+
+    @Query("SELECT * FROM dns_events ORDER BY timestamp DESC LIMIT :limit")
+    fun observeRecentDns(limit: Int = 300): Flow<List<DnsEntity>>
+
+    @Query("SELECT * FROM dns_events ORDER BY timestamp DESC")
+    suspend fun getAllDnsForExport(): List<DnsEntity>
+
+    @Query("DELETE FROM connections WHERE startedAt < :cutoffMs")
+    suspend fun pruneFlowsOlderThan(cutoffMs: Long): Int
+
+    @Query("DELETE FROM dns_events WHERE timestamp < :cutoffMs")
+    suspend fun pruneDnsOlderThan(cutoffMs: Long): Int
+
+    @Query("DELETE FROM connections")
+    suspend fun clearFlows()
+
+    @Query("DELETE FROM dns_events")
+    suspend fun clearDnsEvents()
+
+    @Query("SELECT COUNT(*) FROM connections")
+    fun observeFlowCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM dns_events")
+    fun observeDnsCount(): Flow<Int>
+}
