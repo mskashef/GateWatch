@@ -270,6 +270,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         appPackage: String?
     ) = settingsStore.setUpstreamProxy(enabled, host, port, user, pass, appPackage)
 
+    fun setAutoScrollConnections(enabled: Boolean) = settingsStore.setAutoScrollConnections(enabled)
+
     fun clearAllLogs(onDone: () -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
             dao.clearFlows()

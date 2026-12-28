@@ -417,6 +417,7 @@ private fun GateWatchRoot(
                     onSearchChange = viewModel::setSearchQuery,
                     onFilterChange = viewModel::setProtocolFilter,
                     onClearAppFilter = { viewModel.filterByApp(null, null) },
+                    onToggleAutoScroll = viewModel::setAutoScrollConnections,
                     onSelectFlow = viewModel::selectFlow
                 )
 

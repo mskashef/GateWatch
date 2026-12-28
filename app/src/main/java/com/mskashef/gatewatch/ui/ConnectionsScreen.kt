@@ -31,9 +31,12 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.VerticalAlignTop
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -86,9 +89,11 @@ fun ConnectionsScreen(
     onSearchChange: (String) -> Unit,
     onFilterChange: (ConnectionFilter) -> Unit,
     onClearAppFilter: () -> Unit,
+    onToggleAutoScroll: (Boolean) -> Unit,
     onSelectFlow: (FlowEntity) -> Unit
 ) {
     var showDns by remember { mutableStateOf(false) }
+    val autoScroll = settings.autoScrollConnections
     val scope = rememberCoroutineScope()
 
     // Track unseen newest items for Telegram-style "↑ N new" pill
@@ -100,8 +105,11 @@ fun ConnectionsScreen(
     var seenTopFlowId by remember { mutableLongStateOf(flows.firstOrNull()?.id ?: 0L) }
     val newestFlowId = flows.firstOrNull()?.id ?: 0L
 
-    LaunchedEffect(newestFlowId, isFlowsAtTop) {
-        if (isFlowsAtTop) {
+    LaunchedEffect(newestFlowId, isFlowsAtTop, autoScroll) {
+        if (autoScroll && newestFlowId > 0L) {
+            flowsListState.animateScrollToItem(0)
+            seenTopFlowId = newestFlowId
+        } else if (isFlowsAtTop) {
             if (newestFlowId > 0L) {
                 flowsListState.scrollToItem(0)
             }
@@ -109,8 +117,8 @@ fun ConnectionsScreen(
         }
     }
 
-    val unseenFlowsCount = remember(flows, seenTopFlowId, isFlowsAtTop) {
-        if (isFlowsAtTop || seenTopFlowId == 0L) 0
+    val unseenFlowsCount = remember(flows, seenTopFlowId, isFlowsAtTop, autoScroll) {
+        if (autoScroll || isFlowsAtTop || seenTopFlowId == 0L) 0
         else flows.count { it.id > seenTopFlowId }
     }
 
@@ -122,8 +130,11 @@ fun ConnectionsScreen(
     var seenTopDnsId by remember { mutableLongStateOf(dnsEvents.firstOrNull()?.id ?: 0L) }
     val newestDnsId = dnsEvents.firstOrNull()?.id ?: 0L
 
-    LaunchedEffect(newestDnsId, isDnsAtTop) {
-        if (isDnsAtTop) {
+    LaunchedEffect(newestDnsId, isDnsAtTop, autoScroll) {
+        if (autoScroll && newestDnsId > 0L) {
+            dnsListState.animateScrollToItem(0)
+            seenTopDnsId = newestDnsId
+        } else if (isDnsAtTop) {
             if (newestDnsId > 0L) {
                 dnsListState.scrollToItem(0)
             }
@@ -131,8 +142,8 @@ fun ConnectionsScreen(
         }
     }
 
-    val unseenDnsCount = remember(dnsEvents, seenTopDnsId, isDnsAtTop) {
-        if (isDnsAtTop || seenTopDnsId == 0L) 0
+    val unseenDnsCount = remember(dnsEvents, seenTopDnsId, isDnsAtTop, autoScroll) {
+        if (autoScroll || isDnsAtTop || seenTopDnsId == 0L) 0
         else dnsEvents.count { it.id > seenTopDnsId }
     }
 
@@ -143,21 +154,40 @@ fun ConnectionsScreen(
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                SegmentedButton(
-                    selected = !showDns,
-                    onClick = { showDns = false },
-                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
-                ) {
-                    Text(stringResource(R.string.tab_flows))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1f)) {
+                    SegmentedButton(
+                        selected = !showDns,
+                        onClick = { showDns = false },
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
+                    ) {
+                        Text(stringResource(R.string.tab_flows))
+                    }
+                    SegmentedButton(
+                        selected = showDns,
+                        onClick = { showDns = true },
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
+                    ) {
+                        Text(stringResource(R.string.tab_dns))
+                    }
                 }
-                SegmentedButton(
-                    selected = showDns,
-                    onClick = { showDns = true },
-                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
-                ) {
-                    Text(stringResource(R.string.tab_dns))
-                }
+
+                FilterChip(
+                    selected = autoScroll,
+                    onClick = { onToggleAutoScroll(!autoScroll) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.VerticalAlignTop,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    label = { Text(stringResource(R.string.connections_auto_scroll), maxLines = 1) }
+                )
             }
 
             OutlinedTextField(
