@@ -213,7 +213,8 @@ class FlowTracker(
                     dstPort = dstPort,
                     uid = identity.uid,
                     packageName = identity.packageName,
-                    appName = identity.appName
+                    appName = identity.appName,
+                    domainHint = cachedDomain
                 )
                 return NativeTunnelCallbacks.ACTION_INSPECT_PROXY
             }

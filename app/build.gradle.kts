@@ -27,8 +27,8 @@ android {
         applicationId = "com.mskashef.gatewatch"
         minSdk = 30
         targetSdk = 35
-        versionCode = 2026122807
-        versionName = "0.3.0"
+        versionCode = 2026122808
+        versionName = "0.3.1"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")

@@ -48,6 +48,7 @@ class LocalInspectionProxy(
         val uid: Int,
         val packageName: String?,
         val appName: String,
+        val domainHint: String?,
         val createdAtMs: Long
     )
 
@@ -67,11 +68,12 @@ class LocalInspectionProxy(
         dstPort: Int,
         uid: Int,
         packageName: String?,
-        appName: String
+        appName: String,
+        domainHint: String? = null
     ) {
         val key = "$dstIp:$dstPort"
         val queue = pendingOwners.getOrPut(key) { ConcurrentLinkedDeque() }
-        queue.addLast(PendingOwner(uid, packageName, appName, System.currentTimeMillis()))
+        queue.addLast(PendingOwner(uid, packageName, appName, domainHint, System.currentTimeMillis()))
         // Trim stale entries older than 15 seconds
         val cutoff = System.currentTimeMillis() - 15_000L
         while (queue.peekFirst()?.createdAtMs?.let { it < cutoff } == true) {
@@ -81,7 +83,7 @@ class LocalInspectionProxy(
 
     private fun consumeOwner(dstHost: String, dstPort: Int): PendingOwner {
         val queue = pendingOwners["$dstHost:$dstPort"]
-        return queue?.pollFirst() ?: PendingOwner(-1, null, "Inspected App", System.currentTimeMillis())
+        return queue?.pollFirst() ?: PendingOwner(-1, null, "Inspected App", null, System.currentTimeMillis())
     }
 
     fun start(): Int {
@@ -119,7 +121,10 @@ class LocalInspectionProxy(
             val (dstHost, dstPort) = target
             val owner = consumeOwner(dstHost, dstPort)
 
-            val rawUpstream = Socket()
+            // Bind to ephemeral local port first so Android allocates the native FD before protect()
+            val rawUpstream = Socket().apply {
+                bind(null)
+            }
             if (!protectSocket(rawUpstream)) {
                 Log.w(TAG, "protect(upstream) returned false for $dstHost:$dstPort")
             }
@@ -128,8 +133,8 @@ class LocalInspectionProxy(
             upstream = rawUpstream
 
             val clientIn = BufferedInputStream(client.getInputStream(), 16384)
-            clientIn.mark(4096)
-            val peekBuf = ByteArray(1024)
+            clientIn.mark(8192)
+            val peekBuf = ByteArray(4096)
             val peekLen = clientIn.read(peekBuf)
             if (peekLen <= 0) return
             val firstBytes = peekBuf.copyOf(peekLen)
@@ -140,7 +145,7 @@ class LocalInspectionProxy(
                 (firstBytes[1].toInt() and 0xFF) == 0x03
 
             if (isTls) {
-                val sni = TlsSniParser.extractSni(firstBytes) ?: dstHost
+                val sni = TlsSniParser.extractSni(firstBytes) ?: owner.domainHint ?: dstHost
                 handleTlsMitm(client, clientIn, rawUpstream, owner, sni, dstHost, dstPort)
             } else if (looksLikeHttp(firstBytes)) {
                 handleHttpLoop(
@@ -188,6 +193,7 @@ class LocalInspectionProxy(
                 startHandshake()
             }
         } catch (e: Exception) {
+            Log.w(TAG, "Upstream TLS failed for $sni ($dstIp:$dstPort): ${e.message}")
             recordEvent(
                 owner = owner,
                 scheme = "https",
