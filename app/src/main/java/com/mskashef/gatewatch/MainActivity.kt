@@ -40,7 +40,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -74,8 +73,13 @@ class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
 
     override fun attachBaseContext(newBase: Context) {
-        val settingsStore = (newBase.applicationContext as? GateWatchApp)?.settingsStore
-        val lang = settingsStore?.settings?.value?.language ?: LocaleManager.resolveInitialLanguage(newBase)
+        val prefs = newBase.getSharedPreferences("gatewatch_settings", Context.MODE_PRIVATE)
+        val savedCode = prefs.getString("language", null)
+        val lang = if (savedCode != null) {
+            AppLanguage.fromCode(savedCode)
+        } else {
+            LocaleManager.resolveInitialLanguage(newBase)
+        }
         super.attachBaseContext(LocaleManager.wrapContext(newBase, lang))
     }
 
@@ -89,13 +93,9 @@ class MainActivity : ComponentActivity() {
             } else {
                 LayoutDirection.Ltr
             }
-            val localizedContext = remember(settings.language) {
-                LocaleManager.wrapContext(this, settings.language)
-            }
 
             CompositionLocalProvider(
-                LocalLayoutDirection provides layoutDirection,
-                LocalContext provides localizedContext
+                LocalLayoutDirection provides layoutDirection
             ) {
                 GateWatchTheme(
                     themeMode = settings.themeMode,
@@ -141,7 +141,7 @@ private fun GateWatchRoot(
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
+    val context: Context = activity
 
     val vpnPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
