@@ -19,6 +19,7 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Apps
@@ -168,6 +169,11 @@ private fun GateWatchRoot(
     var currentTab by remember { mutableStateOf(NavTab.HOME) }
     var activePicker by remember { mutableStateOf<PickerPurpose?>(null) }
     var showHttpInspector by remember { mutableStateOf(false) }
+
+    // Hoist scroll states above tab switching and overlay returns so scroll position is preserved
+    val homeScrollState = rememberScrollState()
+    val firewallScrollState = rememberScrollState()
+    val settingsScrollState = rememberScrollState()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -380,7 +386,16 @@ private fun GateWatchRoot(
                     settings = settings,
                     vpnState = vpnState,
                     totals = totals,
+                    scrollState = homeScrollState,
                     onStartStop = ::startOrStopVpn,
+                    onDisableTlsInspection = {
+                        viewModel.setTlsInspectionEnabled(false)
+                        if (vpnState.tlsInspectionActive) {
+                            scope.launch {
+                                snackbarHostState.showSnackbar(context.getString(R.string.home_tls_disabled_restart_hint))
+                            }
+                        }
+                    },
                     onOpenFirewall = { currentTab = NavTab.FIREWALL },
                     onOpenSettings = { currentTab = NavTab.SETTINGS }
                 )
@@ -403,6 +418,7 @@ private fun GateWatchRoot(
                     settings = settings,
                     vpnState = vpnState,
                     totals = totals,
+                    scrollState = firewallScrollState,
                     uidResolver = viewModel.uidResolver,
                     onToggleFirewall = viewModel::setFirewallEnabled,
                     onToggleBlockTrackers = viewModel::setBlockTrackersEnabled,
@@ -427,6 +443,7 @@ private fun GateWatchRoot(
                     httpCount = httpCount,
                     caInfo = caInfo,
                     isCaInstalled = isCaInstalled,
+                    scrollState = settingsScrollState,
                     onLanguageChange = onLanguageChanged,
                     onThemeChange = viewModel::setThemeMode,
                     onDynamicColorChange = viewModel::setDynamicColor,

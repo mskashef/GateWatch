@@ -1,5 +1,6 @@
 package com.mskashef.gatewatch.ui
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -30,12 +31,14 @@ import androidx.compose.material.icons.rounded.Router
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,7 +64,9 @@ fun HomeScreen(
     settings: AppSettings,
     vpnState: VpnRuntimeState,
     totals: TotalsSummary,
+    scrollState: ScrollState = rememberScrollState(),
     onStartStop: () -> Unit,
+    onDisableTlsInspection: () -> Unit,
     onOpenFirewall: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
@@ -75,7 +80,7 @@ fun HomeScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -164,6 +169,57 @@ fun HomeScreen(
                         Text(
                             text = stringResource(if (active) R.string.action_stop else R.string.action_start),
                             style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+
+        // Prominent warning banner whenever Advanced HTTPS inspection is left enabled
+        if (settings.tlsInspectionEnabled) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = Color(0xFFE65100).copy(alpha = 0.14f)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconBadge(
+                        icon = Icons.Rounded.Warning,
+                        color = Color(0xFFE65100),
+                        size = 36.dp,
+                        iconSize = 20.dp
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.home_tls_warning_title),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFFF6D00)
+                        )
+                        Text(
+                            text = stringResource(
+                                if (vpnState.tlsInspectionActive) {
+                                    R.string.home_tls_warning_body_active
+                                } else {
+                                    R.string.home_tls_warning_body_idle
+                                },
+                                settings.inspectionPackages.size
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    TextButton(onClick = onDisableTlsInspection) {
+                        Text(
+                            text = stringResource(R.string.home_tls_warning_turn_off),
+                            color = Color(0xFFFF6D00),
                             fontWeight = FontWeight.Bold
                         )
                     }

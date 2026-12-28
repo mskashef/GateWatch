@@ -100,6 +100,11 @@
     <string name="tls_section_advanced">Advanced / Developer</string>
     <string name="tls_toggle_desc_adv">Opt-in local CA inspection for debug/user-CA apps (disabled while upstream SOCKS5 is active)</string>
     <string name="tls_open_http_logs">HTTP inspector logs</string>
+    <string name="home_tls_warning_title">Advanced HTTPS inspection is ON</string>
+    <string name="home_tls_warning_body_active">Intercepting %1$d app(s). May break pinned or non-HTTP apps (e.g. messengers).</string>
+    <string name="home_tls_warning_body_idle">%1$d app(s) selected. May break pinned or non-HTTP apps when monitoring starts.</string>
+    <string name="home_tls_warning_turn_off">Turn off</string>
+    <string name="home_tls_disabled_restart_hint">Disabled. Stop and restart monitoring to apply immediately.</string>
     <string name="home_session_title">Current session</string>
     <string name="home_stored_title">Stored history</string>
     <string name="home_privacy_note">No HTTPS decryption is performed in Phase 1. Domains are extracted passively from DNS, TLS SNI, and HTTP Host headers.</string>

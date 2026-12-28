@@ -1,5 +1,6 @@
 package com.mskashef.gatewatch.ui
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -56,6 +57,7 @@ fun FirewallScreen(
     settings: AppSettings,
     vpnState: VpnRuntimeState,
     totals: TotalsSummary,
+    scrollState: ScrollState = rememberScrollState(),
     uidResolver: UidResolver,
     onToggleFirewall: (Boolean) -> Unit,
     onToggleBlockTrackers: (Boolean) -> Unit,
@@ -68,7 +70,7 @@ fun FirewallScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {

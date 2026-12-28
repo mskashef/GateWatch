@@ -100,6 +100,11 @@
     <string name="tls_section_advanced">پیشرفته / توسعه‌دهنده</string>
     <string name="tls_toggle_desc_adv">بازرسی اختیاری با CA محلی برای اپ‌های debug (هنگام فعال‌بودن SOCKS5 بالادست خاموش است)</string>
     <string name="tls_open_http_logs">گزارش‌های بازرسی HTTP</string>
+    <string name="home_tls_warning_title">بازرسی پیشرفتهٔ HTTPS روشن است</string>
+    <string name="home_tls_warning_body_active">در حال رهگیری %1$d برنامه. ممکن است اتصال اپ‌های دارای Pinning یا غیر-HTTP (مثل پیام‌رسان‌ها) قطع شود.</string>
+    <string name="home_tls_warning_body_idle">%1$d برنامه انتخاب شده است. با شروع پایش ممکن است اتصال اپ‌های دارای Pinning یا غیر-HTTP قطع شود.</string>
+    <string name="home_tls_warning_turn_off">خاموش کردن</string>
+    <string name="home_tls_disabled_restart_hint">خاموش شد؛ برای اعمال فوری، پایش را متوقف و دوباره روشن کن.</string>
     <string name="home_session_title">نشست فعلی</string>
     <string name="home_stored_title">آمار ذخیره‌شده</string>
     <string name="home_privacy_note">در فاز ۱ هیچ رمزگشایی HTTPS انجام نمی‌شود؛ نام دامنه‌ها فقط از DNS، TLS SNI و هدر Host استخراج می‌شود.</string>
