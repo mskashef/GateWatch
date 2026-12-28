@@ -134,6 +134,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _installedApps = MutableStateFlow<List<InstalledAppItem>>(emptyList())
     val installedApps: StateFlow<List<InstalledAppItem>> = _installedApps.asStateFlow()
 
+    private val _isLoadingApps = MutableStateFlow(false)
+    val isLoadingApps: StateFlow<Boolean> = _isLoadingApps.asStateFlow()
+
+    init {
+        loadInstalledApps()
+    }
+
     private val _selectedFlow = MutableStateFlow<FlowEntity?>(null)
     val selectedFlow: StateFlow<FlowEntity?> = _selectedFlow.asStateFlow()
 
@@ -172,10 +179,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         initialValue = emptyList()
     )
 
-    fun loadInstalledApps() {
+    fun loadInstalledApps(forceRefresh: Boolean = false) {
+        if (!forceRefresh && (_installedApps.value.isNotEmpty() || _isLoadingApps.value)) return
+        _isLoadingApps.value = true
         viewModelScope.launch {
             val apps = withContext(Dispatchers.IO) { uidResolver.listInstalledApps() }
             _installedApps.value = apps
+            _isLoadingApps.value = false
         }
     }
 
@@ -237,12 +247,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setTargetApp(pkg: String, label: String) = settingsStore.setTargetApp(pkg, label)
     fun setRetentionDays(days: Int) = settingsStore.setRetentionDays(days)
     fun setTlsInspectionEnabled(enabled: Boolean) = settingsStore.setTlsInspectionEnabled(enabled)
+    fun setInspectionPackages(packages: Set<String>) = settingsStore.setInspectionPackages(packages)
     fun toggleInspectionPackage(pkg: String) = settingsStore.toggleInspectionPackage(pkg)
     fun clearInspectionPackages() = settingsStore.setInspectionPackages(emptySet())
     fun setMaskSensitiveHeaders(enabled: Boolean) = settingsStore.setMaskSensitiveHeaders(enabled)
 
     fun setFirewallEnabled(enabled: Boolean) = settingsStore.setFirewallEnabled(enabled)
     fun setBlockTrackersEnabled(enabled: Boolean) = settingsStore.setBlockTrackersEnabled(enabled)
+    fun setCategoryBlocked(categoryLabel: String, blocked: Boolean) = settingsStore.setCategoryBlocked(categoryLabel, blocked)
+    fun setBlockedPackages(packages: Set<String>) = settingsStore.setBlockedPackages(packages)
     fun toggleBlockedPackage(pkg: String) = settingsStore.toggleBlockedPackage(pkg)
     fun clearBlockedPackages() = settingsStore.setBlockedPackages(emptySet())
     fun addBlockedDomain(domain: String) = settingsStore.addBlockedDomain(domain)

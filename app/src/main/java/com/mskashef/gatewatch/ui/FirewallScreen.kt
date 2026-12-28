@@ -18,11 +18,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.AppBlocking
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.GppBad
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +68,7 @@ fun FirewallScreen(
     uidResolver: UidResolver,
     onToggleFirewall: (Boolean) -> Unit,
     onToggleBlockTrackers: (Boolean) -> Unit,
+    onToggleCategory: (String, Boolean) -> Unit,
     onOpenBlockedAppsPicker: () -> Unit,
     onAddBlockedDomain: (String) -> Unit,
     onRemoveBlockedDomain: (String) -> Unit
@@ -132,6 +140,72 @@ fun FirewallScreen(
                 subtitle = stringResource(R.string.fw_block_trackers_desc),
                 checked = settings.blockTrackersEnabled,
                 onCheckedChange = onToggleBlockTrackers
+            )
+        }
+
+        // Global category rules (user picks exact endpoint categories to block globally)
+        SectionCard(title = stringResource(R.string.fw_section_categories)) {
+            SettingSwitchRow(
+                icon = Icons.Rounded.Campaign,
+                badgeColor = Color(0xFFD32F2F),
+                title = stringResource(R.string.fw_cat_ads),
+                subtitle = stringResource(R.string.fw_cat_ads_desc),
+                checked = "ADS" in settings.blockedCategories,
+                onCheckedChange = { onToggleCategory("ADS", it) }
+            )
+            SectionRowDivider()
+            SettingSwitchRow(
+                icon = Icons.Rounded.TrackChanges,
+                badgeColor = Color(0xFFE65100),
+                title = stringResource(R.string.fw_cat_tracker),
+                subtitle = stringResource(R.string.fw_cat_tracker_desc),
+                checked = "TRACKER" in settings.blockedCategories,
+                onCheckedChange = { onToggleCategory("TRACKER", it) }
+            )
+            SectionRowDivider()
+            SettingSwitchRow(
+                icon = Icons.Rounded.Analytics,
+                badgeColor = Color(0xFFF57C00),
+                title = stringResource(R.string.fw_cat_telemetry),
+                subtitle = stringResource(R.string.fw_cat_telemetry_desc),
+                checked = "TELEMETRY" in settings.blockedCategories,
+                onCheckedChange = { onToggleCategory("TELEMETRY", it) }
+            )
+            SectionRowDivider()
+            SettingSwitchRow(
+                icon = Icons.Rounded.NotificationsOff,
+                badgeColor = Color(0xFF7B1FA2),
+                title = stringResource(R.string.fw_cat_push),
+                subtitle = stringResource(R.string.fw_cat_push_desc),
+                checked = "PUSH" in settings.blockedCategories,
+                onCheckedChange = { onToggleCategory("PUSH", it) }
+            )
+            SectionRowDivider()
+            SettingSwitchRow(
+                icon = Icons.Rounded.Cloud,
+                badgeColor = Color(0xFF455A64),
+                title = stringResource(R.string.fw_cat_cdn),
+                subtitle = stringResource(R.string.fw_cat_cdn_desc),
+                checked = "CDN" in settings.blockedCategories,
+                onCheckedChange = { onToggleCategory("CDN", it) }
+            )
+            SectionRowDivider()
+            SettingSwitchRow(
+                icon = Icons.Rounded.Lock,
+                badgeColor = Color(0xFF00796B),
+                title = stringResource(R.string.fw_cat_auth),
+                subtitle = stringResource(R.string.fw_cat_auth_desc),
+                checked = "AUTH" in settings.blockedCategories,
+                onCheckedChange = { onToggleCategory("AUTH", it) }
+            )
+            SectionRowDivider()
+            SettingSwitchRow(
+                icon = Icons.Rounded.Public,
+                badgeColor = Color(0xFF1976D2),
+                title = stringResource(R.string.fw_cat_api),
+                subtitle = stringResource(R.string.fw_cat_api_desc),
+                checked = "API" in settings.blockedCategories,
+                onCheckedChange = { onToggleCategory("API", it) }
             )
         }
 

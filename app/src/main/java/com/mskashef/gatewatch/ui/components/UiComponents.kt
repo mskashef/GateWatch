@@ -3,7 +3,9 @@ package com.mskashef.gatewatch.ui.components
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
+import android.util.LruCache
 import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -233,6 +235,8 @@ fun SettingInfoRow(
     }
 }
 
+private val rasterizedIconCache = object : LruCache<String, ImageBitmap>(160) {}
+
 @Composable
 fun AppIconImage(
     packageName: String?,
@@ -240,7 +244,14 @@ fun AppIconImage(
     size: Dp = 38.dp
 ) {
     val bitmap = remember(packageName) {
-        uidResolver.getAppIcon(packageName)?.toBitmapOrNull(96)?.asImageBitmap()
+        if (packageName.isNullOrBlank()) null
+        else {
+            rasterizedIconCache.get(packageName) ?: uidResolver
+                .getAppIcon(packageName)
+                ?.toBitmapOrNull(96)
+                ?.asImageBitmap()
+                ?.also { rasterizedIconCache.put(packageName, it) }
+        }
     }
     if (bitmap != null) {
         Image(

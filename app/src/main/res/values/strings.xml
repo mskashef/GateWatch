@@ -160,6 +160,22 @@
     <string name="picker_title">Select target app</string>
     <string name="picker_search_hint">Search installed apps…</string>
     <string name="picker_show_system">Show system apps</string>
+    <string name="picker_loading_apps">Loading installed apps…</string>
+    <string name="fw_section_categories">Global category rules</string>
+    <string name="fw_cat_ads">Ads (ADS)</string>
+    <string name="fw_cat_ads_desc">Ad networks &amp; sponsored SDK endpoints</string>
+    <string name="fw_cat_tracker">Trackers (TRACKER)</string>
+    <string name="fw_cat_tracker_desc">Cross-app tracking, attribution &amp; event collectors</string>
+    <string name="fw_cat_telemetry">Telemetry (TELEMETRY)</string>
+    <string name="fw_cat_telemetry_desc">Analytics, crash reports &amp; metrics</string>
+    <string name="fw_cat_push">Push (PUSH)</string>
+    <string name="fw_cat_push_desc">May delay or disable push notifications</string>
+    <string name="fw_cat_cdn">CDN &amp; Media (CDN)</string>
+    <string name="fw_cat_cdn_desc">Warning: may block images, videos, and downloads</string>
+    <string name="fw_cat_auth">Auth &amp; Login (AUTH)</string>
+    <string name="fw_cat_auth_desc">Warning: may break sign-in and OAuth flows</string>
+    <string name="fw_cat_api">Cloud APIs (API)</string>
+    <string name="fw_cat_api_desc">Warning: may break core app functionality</string>
 
     <!-- Settings -->
     <string name="settings_section_appearance">Appearance &amp; language</string>

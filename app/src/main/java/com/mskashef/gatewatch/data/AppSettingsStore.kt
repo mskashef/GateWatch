@@ -45,6 +45,7 @@ data class AppSettings(
     // Firewall (local, no root)
     val firewallEnabled: Boolean,
     val blockTrackersEnabled: Boolean,
+    val blockedCategories: Set<String>,
     val blockedPackages: Set<String>,
     val blockedDomains: Set<String>,
     // Optional upstream SOCKS5 proxy chaining (e.g. v2rayNG / NekoBox / Clash)
@@ -77,6 +78,13 @@ class AppSettingsStore(context: Context) {
             !savedTargetPkg.isNullOrBlank() -> setOf(savedTargetPkg)
             else -> emptySet()
         }
+        val blockTrackersLegacy = prefs.getBoolean(KEY_BLOCK_TRACKERS, false)
+        val rawCategories = prefs.getStringSet(KEY_BLOCKED_CATEGORIES, null)
+        val blockedCategories = when {
+            rawCategories != null -> rawCategories.toSet()
+            blockTrackersLegacy -> setOf("ADS", "TRACKER", "TELEMETRY")
+            else -> emptySet()
+        }
         return AppSettings(
             language = language,
             themeMode = ThemeMode.fromKey(prefs.getString(KEY_THEME, null)),
@@ -90,7 +98,8 @@ class AppSettingsStore(context: Context) {
             inspectionPackages = inspectionPackages,
             maskSensitiveHeaders = prefs.getBoolean(KEY_MASK_HEADERS, true),
             firewallEnabled = prefs.getBoolean(KEY_FIREWALL_ENABLED, true),
-            blockTrackersEnabled = prefs.getBoolean(KEY_BLOCK_TRACKERS, false),
+            blockTrackersEnabled = TRACKER_CATS.all { it in blockedCategories },
+            blockedCategories = blockedCategories,
             blockedPackages = prefs.getStringSet(KEY_BLOCKED_PACKAGES, emptySet())?.toSet() ?: emptySet(),
             blockedDomains = prefs.getStringSet(KEY_BLOCKED_DOMAINS, emptySet())
                 ?.map { it.trim().lowercase() }
@@ -163,8 +172,26 @@ class AppSettingsStore(context: Context) {
         putBoolean(KEY_FIREWALL_ENABLED, enabled)
     }
 
-    fun setBlockTrackersEnabled(enabled: Boolean) = update {
-        putBoolean(KEY_BLOCK_TRACKERS, enabled)
+    fun setBlockTrackersEnabled(enabled: Boolean) {
+        val current = _settings.value.blockedCategories.toMutableSet()
+        if (enabled) {
+            current.addAll(TRACKER_CATS)
+        } else {
+            current.removeAll(TRACKER_CATS)
+        }
+        update {
+            putBoolean(KEY_BLOCK_TRACKERS, enabled)
+            putStringSet(KEY_BLOCKED_CATEGORIES, current)
+        }
+    }
+
+    fun setCategoryBlocked(categoryLabel: String, blocked: Boolean) {
+        val current = _settings.value.blockedCategories.toMutableSet()
+        if (blocked) current.add(categoryLabel) else current.remove(categoryLabel)
+        update {
+            putStringSet(KEY_BLOCKED_CATEGORIES, current)
+            putBoolean(KEY_BLOCK_TRACKERS, TRACKER_CATS.all { it in current })
+        }
     }
 
     fun toggleBlockedPackage(pkg: String) {
@@ -236,7 +263,9 @@ class AppSettingsStore(context: Context) {
         private const val KEY_MASK_HEADERS = "mask_sensitive_headers"
         private const val KEY_FIREWALL_ENABLED = "firewall_enabled"
         private const val KEY_BLOCK_TRACKERS = "block_trackers_enabled"
+        private const val KEY_BLOCKED_CATEGORIES = "blocked_categories"
         private const val KEY_BLOCKED_PACKAGES = "blocked_packages"
+        private val TRACKER_CATS = setOf("ADS", "TRACKER", "TELEMETRY")
         private const val KEY_BLOCKED_DOMAINS = "blocked_domains"
         private const val KEY_UPSTREAM_ENABLED = "upstream_proxy_enabled"
         private const val KEY_UPSTREAM_HOST = "upstream_proxy_host"

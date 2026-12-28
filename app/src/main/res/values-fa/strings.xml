@@ -160,6 +160,22 @@
     <string name="picker_title">انتخاب برنامهٔ هدف</string>
     <string name="picker_search_hint">جستجوی برنامه‌های نصب‌شده…</string>
     <string name="picker_show_system">نمایش برنامه‌های سیستمی</string>
+    <string name="picker_loading_apps">در حال بارگذاری برنامه‌ها…</string>
+    <string name="fw_section_categories">قوانین عمومی بر اساس دسته</string>
+    <string name="fw_cat_ads">تبلیغات (ADS)</string>
+    <string name="fw_cat_ads_desc">شبکه‌های تبلیغاتی و SDKهای اسپانسری</string>
+    <string name="fw_cat_tracker">ردیاب‌ها (TRACKER)</string>
+    <string name="fw_cat_tracker_desc">ردیابی بین‌برنامه‌ای، attribution و ثبت رویداد</string>
+    <string name="fw_cat_telemetry">تله‌متری (TELEMETRY)</string>
+    <string name="fw_cat_telemetry_desc">آنالیتیکس، گزارش کرش و متریک‌ها</string>
+    <string name="fw_cat_push">اعلان‌ها (PUSH)</string>
+    <string name="fw_cat_push_desc">ممکن است دریافت نوتیفیکیشن‌ها را مختل کند</string>
+    <string name="fw_cat_cdn">رسانه و CDN</string>
+    <string name="fw_cat_cdn_desc">هشدار: ممکن است تصاویر، ویدیو و دانلودها باز نشوند</string>
+    <string name="fw_cat_auth">ورود و احراز هویت (AUTH)</string>
+    <string name="fw_cat_auth_desc">هشدار: ممکن است ورود به حساب‌ها مختل شود</string>
+    <string name="fw_cat_api">APIهای ابری (API)</string>
+    <string name="fw_cat_api_desc">هشدار: ممکن است عملکرد اصلی اپ‌ها مختل شود</string>
 
     <!-- Settings -->
     <string name="settings_section_appearance">ظاهر و زبان</string>

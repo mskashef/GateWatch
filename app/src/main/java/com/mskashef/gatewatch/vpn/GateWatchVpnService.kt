@@ -133,7 +133,7 @@ class GateWatchVpnService : VpnService() {
                 val s = app.settingsStore.settings.value
                 FirewallSnapshot(
                     enabled = s.firewallEnabled,
-                    blockTrackers = s.blockTrackersEnabled,
+                    blockedCategories = s.blockedCategories,
                     blockedPackages = s.blockedPackages,
                     blockedDomains = s.blockedDomains
                 )

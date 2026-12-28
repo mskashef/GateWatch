@@ -9,7 +9,7 @@ class FirewallRulesTest {
     fun blocksExactAndSubdomainMatches() {
         val snap = FirewallSnapshot(
             enabled = true,
-            blockTrackers = false,
+            blockedCategories = emptySet(),
             blockedPackages = setOf("com.example.noisy"),
             blockedDomains = setOf("doubleclick.net", "*.ads.example.com")
         )
@@ -24,13 +24,18 @@ class FirewallRulesTest {
     }
 
     @Test
-    fun blocksTrackersWhenEnabledAndRespectsMasterToggle() {
-        val active = FirewallSnapshot(enabled = true, blockTrackers = true)
-        assertTrue(FirewallRules.shouldBlockDomain(active, "graph.facebook.com"))
-        assertTrue(FirewallRules.shouldBlockDomain(active, "crashlyticsreports-pa.googleapis.com"))
-        assertFalse(FirewallRules.shouldBlockDomain(active, "example.org"))
+    fun blocksIndividualGlobalCategoriesAndRespectsMasterToggle() {
+        val trackersOnly = FirewallSnapshot(enabled = true, blockedCategories = setOf("TRACKER"))
+        assertTrue(FirewallRules.shouldBlockDomain(trackersOnly, "graph.facebook.com"))
+        assertFalse(FirewallRules.shouldBlockDomain(trackersOnly, "crashlyticsreports-pa.googleapis.com"))
+        assertFalse(FirewallRules.shouldBlockDomain(trackersOnly, "googleads.g.doubleclick.net"))
 
-        val disabled = active.copy(enabled = false)
-        assertFalse(FirewallRules.shouldBlockDomain(disabled, "graph.facebook.com"))
+        val adsAndPush = FirewallSnapshot(enabled = true, blockedCategories = setOf("ADS", "PUSH"))
+        assertTrue(FirewallRules.shouldBlockDomain(adsAndPush, "api.tapsell.ir"))
+        assertTrue(FirewallRules.shouldBlockDomain(adsAndPush, "mtalk.google.com"))
+        assertFalse(FirewallRules.shouldBlockDomain(adsAndPush, "example.org"))
+
+        val disabled = adsAndPush.copy(enabled = false)
+        assertFalse(FirewallRules.shouldBlockDomain(disabled, "api.tapsell.ir"))
     }
 }

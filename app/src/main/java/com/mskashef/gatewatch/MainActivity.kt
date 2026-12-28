@@ -155,6 +155,7 @@ private fun GateWatchRoot(
     val protocolFilter by viewModel.protocolFilter.collectAsState()
     val appFilterLabel by viewModel.appFilterLabel.collectAsState()
     val installedApps by viewModel.installedApps.collectAsState()
+    val isLoadingApps by viewModel.isLoadingApps.collectAsState()
     val selectedFlow by viewModel.selectedFlow.collectAsState()
     val selectedHttp by viewModel.selectedHttpExchange.collectAsState()
     val selectedAppSummary by viewModel.selectedAppSummary.collectAsState()
@@ -422,6 +423,7 @@ private fun GateWatchRoot(
                     uidResolver = viewModel.uidResolver,
                     onToggleFirewall = viewModel::setFirewallEnabled,
                     onToggleBlockTrackers = viewModel::setBlockTrackersEnabled,
+                    onToggleCategory = viewModel::setCategoryBlocked,
                     onOpenBlockedAppsPicker = {
                         viewModel.loadInstalledApps()
                         activePicker = PickerPurpose.BLOCKED_APPS
@@ -482,45 +484,37 @@ private fun GateWatchRoot(
     when (activePicker) {
         PickerPurpose.INSPECT_APPS -> MultiAppPickerDialog(
             apps = installedApps,
+            isLoading = isLoadingApps,
             selectedPackages = settings.inspectionPackages,
             uidResolver = viewModel.uidResolver,
-            onToggle = viewModel::toggleInspectionPackage,
-            onClearAll = viewModel::clearInspectionPackages,
+            onConfirm = { viewModel.setInspectionPackages(it) },
             onDismiss = { activePicker = null }
         )
 
         PickerPurpose.BLOCKED_APPS -> MultiAppPickerDialog(
             apps = installedApps,
+            isLoading = isLoadingApps,
             selectedPackages = settings.blockedPackages,
             uidResolver = viewModel.uidResolver,
-            onToggle = viewModel::toggleBlockedPackage,
-            onClearAll = viewModel::clearBlockedPackages,
+            onConfirm = { viewModel.setBlockedPackages(it) },
             onDismiss = { activePicker = null }
         )
 
         PickerPurpose.PROXY_APP -> MultiAppPickerDialog(
             apps = installedApps,
+            isLoading = isLoadingApps,
             selectedPackages = settings.upstreamProxyAppPackage?.let { setOf(it) } ?: emptySet(),
             uidResolver = viewModel.uidResolver,
-            onToggle = { pkg ->
-                val next = if (settings.upstreamProxyAppPackage == pkg) null else pkg
+            singleSelect = true,
+            titleOverride = stringResource(R.string.proxy_exclude_app_title),
+            onConfirm = { selection ->
                 viewModel.setUpstreamProxy(
                     settings.upstreamProxyEnabled,
                     settings.upstreamProxyHost,
                     settings.upstreamProxyPort,
                     settings.upstreamProxyUser,
                     settings.upstreamProxyPass,
-                    next
-                )
-            },
-            onClearAll = {
-                viewModel.setUpstreamProxy(
-                    settings.upstreamProxyEnabled,
-                    settings.upstreamProxyHost,
-                    settings.upstreamProxyPort,
-                    settings.upstreamProxyUser,
-                    settings.upstreamProxyPass,
-                    null
+                    selection.firstOrNull()
                 )
             },
             onDismiss = { activePicker = null }

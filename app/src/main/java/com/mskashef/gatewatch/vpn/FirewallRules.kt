@@ -4,7 +4,7 @@ import com.mskashef.gatewatch.inspect.DomainClassifier
 
 data class FirewallSnapshot(
     val enabled: Boolean = true,
-    val blockTrackers: Boolean = false,
+    val blockedCategories: Set<String> = emptySet(),
     val blockedPackages: Set<String> = emptySet(),
     val blockedDomains: Set<String> = emptySet()
 )
@@ -20,9 +20,9 @@ object FirewallRules {
         val d = domain.trim().lowercase().trimEnd('.')
         if (d.isEmpty()) return false
 
-        if (snapshot.blockTrackers) {
+        if (snapshot.blockedCategories.isNotEmpty()) {
             val cat = DomainClassifier.classify(d)
-            if (DomainClassifier.isSuspiciousOrTracking(cat)) {
+            if (cat.label in snapshot.blockedCategories) {
                 return true
             }
         }
