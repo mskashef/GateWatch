@@ -82,6 +82,21 @@ interface GateWatchDao {
     @Query("SELECT * FROM dns_events ORDER BY timestamp DESC")
     suspend fun getAllDnsForExport(): List<DnsEntity>
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertHttpExchange(exchange: HttpExchangeEntity): Long
+
+    @Query("SELECT * FROM http_exchanges ORDER BY timestamp DESC LIMIT :limit")
+    fun observeRecentHttpExchanges(limit: Int = 300): Flow<List<HttpExchangeEntity>>
+
+    @Query("DELETE FROM http_exchanges WHERE timestamp < :cutoffMs")
+    suspend fun pruneHttpOlderThan(cutoffMs: Long): Int
+
+    @Query("DELETE FROM http_exchanges")
+    suspend fun clearHttpExchanges()
+
+    @Query("SELECT COUNT(*) FROM http_exchanges")
+    fun observeHttpCount(): Flow<Int>
+
     @Query("DELETE FROM connections WHERE startedAt < :cutoffMs")
     suspend fun pruneFlowsOlderThan(cutoffMs: Long): Int
 

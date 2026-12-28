@@ -64,6 +64,7 @@ typedef struct gw_ctx {
 
     int tun_fd;
     int stop_pipe_rd;
+    int mitm_port; // >0 only when temporary single-app TLS/HTTP inspection is active
     zdtun_t *tun;
     int64_t next_flow_id;
 } gw_ctx_t;
@@ -157,6 +158,19 @@ static int cb_on_connection_open(zdtun_t *tun, zdtun_conn_t *conn_info) {
     const zdtun_5tuple_t *tuple = zdtun_conn_get_5tuple(conn_info);
     if (!tuple) {
         return 0;
+    }
+
+    uint16_t dst_port_host = ntohs(tuple->dst_port);
+    if (ctx->mitm_port > 0) {
+        // Drop QUIC/HTTP3 (UDP/443) so clients fall back cleanly to TCP/443 during inspection
+        if (tuple->ipproto == IPPROTO_UDP && dst_port_host == 443) {
+            return 1;
+        }
+        // Route standard HTTP/HTTPS TCP flows to the local loopback inspection proxy
+        if (tuple->ipproto == IPPROTO_TCP &&
+            (dst_port_host == 443 || dst_port_host == 80 || dst_port_host == 8443 || dst_port_host == 8080)) {
+            zdtun_conn_proxy(conn_info);
+        }
     }
 
     gw_flow_t *flow = (gw_flow_t *)calloc(1, sizeof(gw_flow_t));
@@ -380,6 +394,7 @@ Java_com_mskashef_gatewatch_vpn_ZdtunEngine_nativeRun(
     jobject thiz,
     jint tun_fd,
     jint mtu,
+    jint mitm_port,
     jobject callbacks
 ) {
     if (tun_fd < 0 || tun_fd >= FD_SETSIZE || !callbacks) {
@@ -411,6 +426,7 @@ Java_com_mskashef_gatewatch_vpn_ZdtunEngine_nativeRun(
     ctx.callbacks = (*env)->NewGlobalRef(env, callbacks);
     ctx.tun_fd = tun_fd;
     ctx.stop_pipe_rd = pipe_fds[0];
+    ctx.mitm_port = mitm_port > 0 ? mitm_port : 0;
 
     if (!ctx.callbacks || init_method_ids(env, &ctx) != 0) {
         if (ctx.callbacks) (*env)->DeleteGlobalRef(env, ctx.callbacks);
@@ -442,6 +458,14 @@ Java_com_mskashef_gatewatch_vpn_ZdtunEngine_nativeRun(
         return -4;
     }
     zdtun_set_mtu(ctx.tun, mtu > 0 ? mtu : 1500);
+
+    if (ctx.mitm_port > 0) {
+        zdtun_ip_t loopback_ip;
+        memset(&loopback_ip, 0, sizeof(loopback_ip));
+        loopback_ip.ip4 = htonl(INADDR_LOOPBACK);
+        zdtun_set_socks5_proxy(ctx.tun, &loopback_ip, htons((uint16_t)ctx.mitm_port), 4);
+        LOGI("Temporary single-app inspection proxy enabled on 127.0.0.1:%d", ctx.mitm_port);
+    }
 
     pthread_mutex_lock(&g_stop_lock);
     g_stop_pipe_wr = pipe_fds[1];

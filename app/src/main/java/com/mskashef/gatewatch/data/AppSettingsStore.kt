@@ -38,7 +38,9 @@ data class AppSettings(
     val captureMode: CaptureMode,
     val targetPackage: String?,
     val targetAppName: String?,
-    val retentionDays: Int
+    val retentionDays: Int,
+    val tlsInspectionEnabled: Boolean,
+    val maskSensitiveHeaders: Boolean
 )
 
 class AppSettingsStore(context: Context) {
@@ -63,7 +65,9 @@ class AppSettingsStore(context: Context) {
             captureMode = CaptureMode.fromKey(prefs.getString(KEY_CAPTURE_MODE, null)),
             targetPackage = prefs.getString(KEY_TARGET_PKG, null),
             targetAppName = prefs.getString(KEY_TARGET_NAME, null),
-            retentionDays = prefs.getInt(KEY_RETENTION_DAYS, 14).coerceIn(1, 365)
+            retentionDays = prefs.getInt(KEY_RETENTION_DAYS, 14).coerceIn(1, 365),
+            tlsInspectionEnabled = prefs.getBoolean(KEY_TLS_INSPECTION, false),
+            maskSensitiveHeaders = prefs.getBoolean(KEY_MASK_HEADERS, true)
         )
     }
 
@@ -101,6 +105,14 @@ class AppSettingsStore(context: Context) {
         putInt(KEY_RETENTION_DAYS, days.coerceIn(1, 365))
     }
 
+    fun setTlsInspectionEnabled(enabled: Boolean) = update {
+        putBoolean(KEY_TLS_INSPECTION, enabled)
+    }
+
+    fun setMaskSensitiveHeaders(enabled: Boolean) = update {
+        putBoolean(KEY_MASK_HEADERS, enabled)
+    }
+
     companion object {
         private const val PREFS_NAME = "gatewatch_settings"
         private const val KEY_LANGUAGE = "language"
@@ -111,5 +123,7 @@ class AppSettingsStore(context: Context) {
         private const val KEY_TARGET_PKG = "target_package"
         private const val KEY_TARGET_NAME = "target_app_name"
         private const val KEY_RETENTION_DAYS = "retention_days"
+        private const val KEY_TLS_INSPECTION = "tls_inspection_enabled"
+        private const val KEY_MASK_HEADERS = "mask_sensitive_headers"
     }
 }

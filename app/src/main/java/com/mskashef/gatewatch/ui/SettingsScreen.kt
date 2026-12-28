@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -57,11 +58,13 @@ fun SettingsScreen(
     settings: AppSettings,
     flowCount: Int,
     dnsCount: Int,
+    httpCount: Int,
     onLanguageChange: (AppLanguage) -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
     onCalendarChange: (CalendarType) -> Unit,
     onRetentionChange: (Int) -> Unit,
+    onMaskSensitiveHeadersChange: (Boolean) -> Unit,
     onClearLogs: () -> Unit,
     onExport: (ExportFormat) -> Unit
 ) {
@@ -136,6 +139,15 @@ fun SettingsScreen(
                 trailingText = stringResource(R.string.settings_retention_days, settings.retentionDays),
                 showChevron = true,
                 onClick = { showRetentionDialog = true }
+            )
+            SectionRowDivider()
+            SettingSwitchRow(
+                icon = Icons.Rounded.PrivacyTip,
+                badgeColor = Color(0xFF00798C),
+                title = stringResource(R.string.settings_mask_headers),
+                subtitle = stringResource(R.string.settings_mask_headers_desc),
+                checked = settings.maskSensitiveHeaders,
+                onCheckedChange = onMaskSensitiveHeadersChange
             )
             SectionRowDivider()
             SettingActionRow(
@@ -264,7 +276,7 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
             title = { Text(stringResource(R.string.settings_clear_confirm_title)) },
-            text = { Text(stringResource(R.string.settings_clear_confirm_body, flowCount, dnsCount)) },
+            text = { Text(stringResource(R.string.settings_clear_confirm_body, flowCount, dnsCount, httpCount)) },
             confirmButton = {
                 TextButton(
                     onClick = {

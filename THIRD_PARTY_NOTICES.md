@@ -17,3 +17,7 @@ It incorporates the following open-source components:
 
 ## 3. AndroidX, Kotlin, Room, Material Icons
 - **License:** Apache License 2.0
+
+## 4. BouncyCastle (`bcpkix-jdk18on` / `bcprov-jdk18on`)
+- **Purpose:** On-device local Root CA and short-lived leaf certificate generation for opt-in, temporary single-app HTTPS inspection.
+- **License:** MIT License (Legion of the Bouncy Castle)

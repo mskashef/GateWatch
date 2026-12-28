@@ -27,8 +27,8 @@ android {
         applicationId = "com.mskashef.gatewatch"
         minSdk = 30
         targetSdk = 35
-        versionCode = 2026122805
-        versionName = "0.1.0"
+        versionCode = 2026122806
+        versionName = "0.2.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
@@ -93,6 +93,17 @@ android {
         jniLibs {
             useLegacyPackaging = false
         }
+        resources {
+            excludes += setOf(
+                "META-INF/versions/9/OSGI-INF/MANIFEST.MF",
+                "META-INF/BCKEY.DSA",
+                "META-INF/BCKEY.SF",
+                "META-INF/BC1024KE.DSA",
+                "META-INF/BC1024KE.SF",
+                "META-INF/BC2048KE.DSA",
+                "META-INF/BC2048KE.SF"
+            )
+        }
     }
 
     lint {
@@ -120,6 +131,7 @@ dependencies {
     ksp(libs.androidx.room.compiler)
 
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.bouncycastle.bcpkix)
 
     testImplementation(libs.junit)
     debugImplementation(libs.androidx.ui.tooling)

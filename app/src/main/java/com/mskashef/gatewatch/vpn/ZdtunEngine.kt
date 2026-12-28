@@ -7,13 +7,14 @@ class ZdtunEngine : TunnelEngine {
     private external fun nativeRun(
         tunFd: Int,
         mtu: Int,
+        mitmPort: Int,
         callbacks: NativeTunnelCallbacks
     ): Int
 
     private external fun nativeStop()
 
-    override fun run(tunFd: Int, mtu: Int, callbacks: NativeTunnelCallbacks): Int {
-        return nativeRun(tunFd, mtu, callbacks)
+    override fun run(tunFd: Int, mtu: Int, mitmPort: Int, callbacks: NativeTunnelCallbacks): Int {
+        return nativeRun(tunFd, mtu, mitmPort, callbacks)
     }
 
     override fun stop() {

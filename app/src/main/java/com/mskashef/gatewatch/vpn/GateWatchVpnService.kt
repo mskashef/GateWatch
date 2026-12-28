@@ -24,6 +24,7 @@ class GateWatchVpnService : VpnService() {
     private var vpnInterface: ParcelFileDescriptor? = null
     private var engine: TunnelEngine? = null
     private var tracker: FlowTracker? = null
+    private var inspectionProxy: LocalInspectionProxy? = null
     private var workerThread: Thread? = null
     private val stopping = AtomicBoolean(false)
 
@@ -57,7 +58,8 @@ class GateWatchVpnService : VpnService() {
 
         val localizedCtx = LocaleManager.wrapContext(this, settings.language)
         ensureChannel(localizedCtx)
-        val notification = buildNotification(localizedCtx, mode, targetName ?: targetPkg)
+        val enableTlsInspection = mode == CaptureMode.SINGLE_APP && settings.tlsInspectionEnabled && !targetPkg.isNullOrBlank()
+        val notification = buildNotification(localizedCtx, mode, targetName ?: targetPkg, enableTlsInspection)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
@@ -117,8 +119,30 @@ class GateWatchVpnService : VpnService() {
         )
         tracker = flowTracker
 
+        var mitmPort = 0
+        if (enableTlsInspection && targetPkg != null && singleAppUid != null) {
+            val proxy = LocalInspectionProxy(
+                dao = app.database.dao(),
+                caManager = app.caManager,
+                protectSocket = { sock -> protect(sock) },
+                targetUid = singleAppUid,
+                targetPackage = targetPkg,
+                targetAppName = targetName ?: targetPkg,
+                maskSensitiveHeaders = settings.maskSensitiveHeaders
+            )
+            mitmPort = runCatching { proxy.start() }.getOrElse { err ->
+                Log.e(TAG, "Failed to start LocalInspectionProxy", err)
+                0
+            }
+            if (mitmPort > 0) {
+                inspectionProxy = proxy
+            }
+        }
+
         val zdtunEngine = runCatching { ZdtunEngine() }.getOrElse { err ->
             Log.e(TAG, "Failed to load native zdtun library", err)
+            inspectionProxy?.stop()
+            inspectionProxy = null
             runCatching { pfd.close() }
             vpnInterface = null
             runBlocking { flowTracker.flushAndClose() }
@@ -136,18 +160,21 @@ class GateWatchVpnService : VpnService() {
                 captureMode = mode,
                 targetPackage = targetPkg,
                 targetAppName = targetName ?: targetPkg,
-                startedAtMs = startedAt
+                startedAtMs = startedAt,
+                tlsInspectionActive = mitmPort > 0
             )
         }
 
         workerThread = Thread({
             var exitCode = 0
             try {
-                exitCode = zdtunEngine.run(pfd.fd, VPN_MTU, flowTracker)
+                exitCode = zdtunEngine.run(pfd.fd, VPN_MTU, mitmPort, flowTracker)
             } catch (t: Throwable) {
                 Log.e(TAG, "VPN engine loop crashed", t)
                 exitCode = -99
             } finally {
+                inspectionProxy?.stop()
+                inspectionProxy = null
                 runCatching { pfd.close() }
                 vpnInterface = null
                 runBlocking { flowTracker.flushAndClose() }
@@ -204,7 +231,8 @@ class GateWatchVpnService : VpnService() {
     private fun buildNotification(
         context: Context,
         mode: CaptureMode,
-        targetLabel: String?
+        targetLabel: String?,
+        tlsInspectionActive: Boolean
     ): Notification {
         val openIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -226,10 +254,13 @@ class GateWatchVpnService : VpnService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val text = if (mode == CaptureMode.SINGLE_APP && targetLabel != null) {
-            context.getString(R.string.notif_text_single_app, targetLabel)
-        } else {
-            context.getString(R.string.notif_text_all_apps)
+        val text = when {
+            tlsInspectionActive && targetLabel != null ->
+                context.getString(R.string.notif_text_tls_inspect, targetLabel)
+            mode == CaptureMode.SINGLE_APP && targetLabel != null ->
+                context.getString(R.string.notif_text_single_app, targetLabel)
+            else ->
+                context.getString(R.string.notif_text_all_apps)
         }
 
         return NotificationCompat.Builder(context, CHANNEL_ID)

@@ -3,10 +3,12 @@ package com.mskashef.gatewatch
 import android.Manifest
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Http
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SwapVert
@@ -53,6 +56,8 @@ import com.mskashef.gatewatch.ui.AppsSummaryScreen
 import com.mskashef.gatewatch.ui.ConnectionDetailScreen
 import com.mskashef.gatewatch.ui.ConnectionsScreen
 import com.mskashef.gatewatch.ui.HomeScreen
+import com.mskashef.gatewatch.ui.HttpExchangeDetailScreen
+import com.mskashef.gatewatch.ui.HttpInspectorScreen
 import com.mskashef.gatewatch.ui.MainViewModel
 import com.mskashef.gatewatch.ui.SettingsScreen
 import com.mskashef.gatewatch.ui.theme.GateWatchTheme
@@ -65,6 +70,7 @@ import java.util.Locale
 private enum class NavTab(val labelRes: Int, val icon: ImageVector) {
     HOME(R.string.nav_home, Icons.Rounded.Shield),
     CONNECTIONS(R.string.nav_connections, Icons.Rounded.SwapVert),
+    HTTP(R.string.nav_http, Icons.Rounded.Http),
     APPS(R.string.nav_apps, Icons.Rounded.Apps),
     SETTINGS(R.string.nav_settings, Icons.Rounded.Settings)
 }
@@ -81,6 +87,11 @@ class MainActivity : ComponentActivity() {
             LocaleManager.resolveInitialLanguage(newBase)
         }
         super.attachBaseContext(LocaleManager.wrapContext(newBase, lang))
+    }
+
+    override fun onResume() {
+        super.onResume()
+        viewModel.refreshCaState()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -132,8 +143,13 @@ private fun GateWatchRoot(
     val appFilterLabel by viewModel.appFilterLabel.collectAsState()
     val installedApps by viewModel.installedApps.collectAsState()
     val selectedFlow by viewModel.selectedFlow.collectAsState()
+    val selectedHttp by viewModel.selectedHttpExchange.collectAsState()
+    val httpExchanges by viewModel.httpExchanges.collectAsState()
     val flowCount by viewModel.flowCount.collectAsState()
     val dnsCount by viewModel.dnsCount.collectAsState()
+    val httpCount by viewModel.httpCount.collectAsState()
+    val caInfo by viewModel.caInfo.collectAsState()
+    val isCaInstalled by viewModel.isCaInstalled.collectAsState()
 
     var currentTab by remember { mutableStateOf(NavTab.HOME) }
     var showAppPicker by remember { mutableStateOf(false) }
@@ -163,6 +179,22 @@ private fun GateWatchRoot(
             vpnPermissionLauncher.launch(prepareIntent)
         } else {
             GateWatchVpnService.start(activity)
+        }
+    }
+
+    val exportCaLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/x-x509-ca-cert")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.ensureAndExportCa(uri) { res ->
+                scope.launch {
+                    val msg = res.fold(
+                        onSuccess = { context.getString(R.string.tls_ca_exported) },
+                        onFailure = { context.getString(R.string.export_failed, it.message ?: "error") }
+                    )
+                    snackbarHostState.showSnackbar(msg)
+                }
+            }
         }
     }
 
@@ -230,6 +262,16 @@ private fun GateWatchRoot(
         }
     }
 
+    val detailHttp = selectedHttp
+    if (detailHttp != null) {
+        HttpExchangeDetailScreen(
+            exchange = detailHttp,
+            settings = settings,
+            onBack = { viewModel.selectHttpExchange(null) }
+        )
+        return
+    }
+
     val detail = selectedFlow
     if (detail != null) {
         ConnectionDetailScreen(
@@ -278,12 +320,27 @@ private fun GateWatchRoot(
                     settings = settings,
                     vpnState = vpnState,
                     totals = totals,
+                    caInfo = caInfo,
+                    isCaInstalled = isCaInstalled,
                     uidResolver = viewModel.uidResolver,
                     onStartStop = ::startOrStopVpn,
                     onSelectMode = viewModel::setCaptureMode,
                     onOpenAppPicker = {
                         viewModel.loadInstalledApps()
                         showAppPicker = true
+                    },
+                    onToggleTlsInspection = viewModel::setTlsInspectionEnabled,
+                    onExportCa = { exportCaLauncher.launch("gatewatch-ca.crt") },
+                    onOpenSecuritySettings = {
+                        val intent = Intent(Settings.ACTION_SECURITY_SETTINGS)
+                        runCatching { activity.startActivity(intent) }
+                    },
+                    onRegenerateCa = {
+                        viewModel.regenerateCa {
+                            scope.launch {
+                                snackbarHostState.showSnackbar(context.getString(R.string.tls_ca_regenerated))
+                            }
+                        }
                     }
                 )
 
@@ -300,6 +357,12 @@ private fun GateWatchRoot(
                     onSelectFlow = viewModel::selectFlow
                 )
 
+                NavTab.HTTP -> HttpInspectorScreen(
+                    exchanges = httpExchanges,
+                    settings = settings,
+                    onSelectExchange = viewModel::selectHttpExchange
+                )
+
                 NavTab.APPS -> AppsSummaryScreen(
                     summaries = appSummaries,
                     uidResolver = viewModel.uidResolver,
@@ -313,11 +376,13 @@ private fun GateWatchRoot(
                     settings = settings,
                     flowCount = flowCount,
                     dnsCount = dnsCount,
+                    httpCount = httpCount,
                     onLanguageChange = onLanguageChanged,
                     onThemeChange = viewModel::setThemeMode,
                     onDynamicColorChange = viewModel::setDynamicColor,
                     onCalendarChange = viewModel::setCalendarType,
                     onRetentionChange = viewModel::setRetentionDays,
+                    onMaskSensitiveHeadersChange = viewModel::setMaskSensitiveHeaders,
                     onClearLogs = {
                         viewModel.clearAllLogs {
                             scope.launch {

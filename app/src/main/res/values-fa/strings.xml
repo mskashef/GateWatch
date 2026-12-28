@@ -5,6 +5,7 @@
     <!-- Navigation -->
     <string name="nav_home">نمای کلی</string>
     <string name="nav_connections">اتصالات</string>
+    <string name="nav_http">HTTP</string>
     <string name="nav_apps">برنامه‌ها</string>
     <string name="nav_settings">تنظیمات</string>
 
@@ -14,6 +15,7 @@
     <string name="notif_title">GateWatch در حال پایش محلی است</string>
     <string name="notif_text_all_apps">ثبت متادیتای شبکه برای همهٔ برنامه‌های گوشی</string>
     <string name="notif_text_single_app">پایش متادیتا فقط برای %1$s</string>
+    <string name="notif_text_tls_inspect">بازرسی HTTPS فعال برای %1$s</string>
 
     <!-- Actions -->
     <string name="action_start">شروع پایش</string>
@@ -116,7 +118,33 @@
     <string name="settings_clear_logs">پاک‌سازی تاریخچهٔ ثبت‌شده</string>
     <string name="settings_clear_logs_desc">حذف تمام اتصالات و رویدادهای DNS ذخیره‌شده روی این دستگاه</string>
     <string name="settings_clear_confirm_title">همهٔ گزارش‌ها پاک شوند؟</string>
-    <string name="settings_clear_confirm_body">این کار %1$d اتصال و %2$d رویداد DNS را برای همیشه از پایگاه دادهٔ محلی حذف می‌کند.</string>
+    <string name="settings_clear_confirm_body">این کار %1$d اتصال، %2$d رویداد DNS و %3$d رکورد HTTP را برای همیشه از پایگاه دادهٔ محلی حذف می‌کند.</string>
+    <string name="settings_mask_headers">پوشاندن هدرهای حساس</string>
+    <string name="settings_mask_headers_desc">مخفی‌سازی مقادیر Authorization، Cookie و API Key در گزارش‌های HTTP</string>
+
+    <!-- TLS Inspection (Phase 2, Single-App Only) -->
+    <string name="tls_section_title">بازرسی موقت HTTPS</string>
+    <string name="tls_toggle_title">بررسی محتوای HTTP/HTTPS</string>
+    <string name="tls_toggle_desc">فقط برای تک‌برنامه. از گواهی CA محلی داخل گوشی برای بازرسی درخواست/پاسخ HTTP/1.1 استفاده می‌کند.</string>
+    <string name="tls_limitation_warning">برنامه‌های اندروید ۷+ به‌طور پیش‌فرض به CA کاربر اعتماد نمی‌کنند و اپ‌های دارای Certificate Pinning اتصال را رد می‌کنند (با برچسب TLS_REJECTED). فقط روی اپ‌هایی که به CA کاربر اعتماد دارند، بیلدهای debug یا HTTP ساده کار می‌کند.</string>
+    <string name="tls_ca_installed">گواهی CA محلی در سیستم نصب است</string>
+    <string name="tls_ca_not_installed">گواهی CA محلی هنوز نصب نشده است</string>
+    <string name="tls_export_ca">خروجی CA</string>
+    <string name="tls_open_settings">امنیت</string>
+    <string name="tls_regenerate_ca">تولید کلید CA جدید</string>
+    <string name="tls_ca_exported">گواهی ذخیره شد. از مسیر Settings → Security → Install a certificate → CA certificate نصبش کن.</string>
+    <string name="tls_ca_regenerated">کلید CA جدید ساخته شد؛ در صورت نیاز دوباره خروجی و نصب کن.</string>
+
+    <string name="http_empty">هنوز رکورد HTTP/HTTPS ثبت نشده است. حالت تک‌برنامه و بازرسی موقت HTTPS را فعال کن.</string>
+    <string name="http_rejected_hint">برنامه گواهی CA محلی را رد کرد (اعتماد اندروید ۷+ یا Pinning)</string>
+    <string name="http_detail_title">جزئیات HTTP</string>
+    <string name="http_detail_summary">خلاصه</string>
+    <string name="http_detail_method">متد</string>
+    <string name="http_detail_mode">حالت بازرسی</string>
+    <string name="http_detail_req_headers">هدرهای درخواست</string>
+    <string name="http_detail_req_body">بدنهٔ درخواست</string>
+    <string name="http_detail_resp_headers">هدرهای پاسخ</string>
+    <string name="http_detail_resp_body">بدنهٔ پاسخ</string>
 
     <string name="settings_export_csv_desc">ذخیرهٔ متادیتای اتصالات در قالب فایل CSV مناسب اکسل</string>
     <string name="settings_export_json_desc">ذخیرهٔ اتصالات و رویدادهای DNS در قالب ساختاریافتهٔ JSON</string>

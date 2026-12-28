@@ -24,17 +24,24 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.FilterAlt
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -51,6 +58,7 @@ import com.mskashef.gatewatch.core.Formatters
 import com.mskashef.gatewatch.data.AppSettings
 import com.mskashef.gatewatch.data.CaptureMode
 import com.mskashef.gatewatch.data.TotalsSummary
+import com.mskashef.gatewatch.inspect.CaInfo
 import com.mskashef.gatewatch.ui.components.AppIconImage
 import com.mskashef.gatewatch.ui.components.IconBadge
 import com.mskashef.gatewatch.ui.components.SectionCard
@@ -64,10 +72,16 @@ fun HomeScreen(
     settings: AppSettings,
     vpnState: VpnRuntimeState,
     totals: TotalsSummary,
+    caInfo: CaInfo,
+    isCaInstalled: Boolean,
     uidResolver: UidResolver,
     onStartStop: () -> Unit,
     onSelectMode: (CaptureMode) -> Unit,
-    onOpenAppPicker: () -> Unit
+    onOpenAppPicker: () -> Unit,
+    onToggleTlsInspection: (Boolean) -> Unit,
+    onExportCa: () -> Unit,
+    onOpenSecuritySettings: () -> Unit,
+    onRegenerateCa: () -> Unit
 ) {
     val active = vpnState.isRunning
     val heroColors = if (active) {
@@ -250,6 +264,127 @@ fun HomeScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 2.dp, bottom = 10.dp)
                 )
+            }
+        }
+
+        // Temporary Single-App HTTPS Inspection section
+        if (settings.captureMode == CaptureMode.SINGLE_APP) {
+            SectionCard(title = stringResource(R.string.tls_section_title)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = !active) { onToggleTlsInspection(!settings.tlsInspectionEnabled) }
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconBadge(
+                        icon = if (settings.tlsInspectionEnabled) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
+                        color = if (settings.tlsInspectionEnabled) Color(0xFFE65100) else Color(0xFF546E7A)
+                    )
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.tls_toggle_title),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = stringResource(R.string.tls_toggle_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = settings.tlsInspectionEnabled,
+                        onCheckedChange = onToggleTlsInspection,
+                        enabled = !active
+                    )
+                }
+
+                if (settings.tlsInspectionEnabled) {
+                    SectionRowDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Warning,
+                            contentDescription = null,
+                            tint = Color(0xFFE65100),
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.tls_limitation_warning),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    SectionRowDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (isCaInstalled) R.string.tls_ca_installed else R.string.tls_ca_not_installed
+                            ),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isCaInstalled) Color(0xFF2E7D32) else Color(0xFFC62828)
+                        )
+                        if (caInfo.exists) {
+                            Text(
+                                text = caInfo.sha256Fingerprint.take(14) + "…",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onExportCa,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(stringResource(R.string.tls_export_ca), maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = onOpenSecuritySettings,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Rounded.Security, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(stringResource(R.string.tls_open_settings), maxLines = 1)
+                        }
+                    }
+                    if (caInfo.exists && !active) {
+                        OutlinedButton(
+                            onClick = onRegenerateCa,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 10.dp),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.tls_regenerate_ca))
+                        }
+                    }
+                }
             }
         }
 

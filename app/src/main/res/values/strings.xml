@@ -5,6 +5,7 @@
     <!-- Navigation -->
     <string name="nav_home">Overview</string>
     <string name="nav_connections">Connections</string>
+    <string name="nav_http">HTTP</string>
     <string name="nav_apps">Apps</string>
     <string name="nav_settings">Settings</string>
 
@@ -14,6 +15,7 @@
     <string name="notif_title">GateWatch is monitoring locally</string>
     <string name="notif_text_all_apps">Recording metadata for all apps on this device</string>
     <string name="notif_text_single_app">Filtering metadata only for %1$s</string>
+    <string name="notif_text_tls_inspect">HTTPS inspection active for %1$s</string>
 
     <!-- Actions -->
     <string name="action_start">Start monitoring</string>
@@ -116,7 +118,33 @@
     <string name="settings_clear_logs">Clear recorded history</string>
     <string name="settings_clear_logs_desc">Deletes all saved connections and DNS events from this device</string>
     <string name="settings_clear_confirm_title">Clear all logs?</string>
-    <string name="settings_clear_confirm_body">This permanently removes %1$d connections and %2$d DNS events from the local database.</string>
+    <string name="settings_clear_confirm_body">This permanently removes %1$d connections, %2$d DNS events, and %3$d HTTP records from the local database.</string>
+    <string name="settings_mask_headers">Mask sensitive headers</string>
+    <string name="settings_mask_headers_desc">Hide Authorization, Cookie, and API key values in captured HTTP logs</string>
+
+    <!-- TLS Inspection (Phase 2, Single-App Only) -->
+    <string name="tls_section_title">Temporary HTTPS inspection</string>
+    <string name="tls_toggle_title">Inspect HTTP/HTTPS payloads</string>
+    <string name="tls_toggle_desc">Single-app only. Uses an on-device CA certificate to inspect HTTP/1.1 requests &amp; responses locally.</string>
+    <string name="tls_limitation_warning">Android 7+ apps ignore user-installed CAs by default, and apps with certificate pinning will reject inspection (shown as TLS_REJECTED). Works with apps that trust user CAs, debuggable builds, or plaintext HTTP.</string>
+    <string name="tls_ca_installed">Local CA installed in system</string>
+    <string name="tls_ca_not_installed">Local CA not installed yet</string>
+    <string name="tls_export_ca">Export CA</string>
+    <string name="tls_open_settings">Security</string>
+    <string name="tls_regenerate_ca">Regenerate local CA key</string>
+    <string name="tls_ca_exported">CA saved. Open Settings → Security → Install a certificate → CA certificate.</string>
+    <string name="tls_ca_regenerated">New local CA generated. Re-export and install it if needed.</string>
+
+    <string name="http_empty">No HTTP/HTTPS records yet. Enable Single App + Temporary HTTPS inspection to inspect supported traffic.</string>
+    <string name="http_rejected_hint">Target app rejected local CA (Android 7+ trust or pinning)</string>
+    <string name="http_detail_title">HTTP details</string>
+    <string name="http_detail_summary">Summary</string>
+    <string name="http_detail_method">Method</string>
+    <string name="http_detail_mode">Inspection mode</string>
+    <string name="http_detail_req_headers">Request headers</string>
+    <string name="http_detail_req_body">Request body</string>
+    <string name="http_detail_resp_headers">Response headers</string>
+    <string name="http_detail_resp_body">Response body</string>
 
     <string name="settings_export_csv_desc">Save connection metadata as a spreadsheet-friendly CSV file</string>
     <string name="settings_export_json_desc">Save connections and DNS events as structured JSON</string>

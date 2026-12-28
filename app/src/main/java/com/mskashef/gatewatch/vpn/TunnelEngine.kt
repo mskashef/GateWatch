@@ -50,6 +50,6 @@ interface NativeTunnelCallbacks {
 }
 
 interface TunnelEngine {
-    fun run(tunFd: Int, mtu: Int, callbacks: NativeTunnelCallbacks): Int
+    fun run(tunFd: Int, mtu: Int, mitmPort: Int = 0, callbacks: NativeTunnelCallbacks): Int
     fun stop()
 }

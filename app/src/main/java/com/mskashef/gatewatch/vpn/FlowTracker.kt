@@ -35,6 +35,7 @@ data class VpnRuntimeState(
     val sessionRxBytes: Long = 0L,
     val activeFlows: Int = 0,
     val totalFlows: Int = 0,
+    val tlsInspectionActive: Boolean = false,
     val lastError: String? = null
 )
 
@@ -144,6 +145,7 @@ class FlowTracker(
                 val cutoff = System.currentTimeMillis() - retentionDays * 86_400_000L
                 dao.pruneFlowsOlderThan(cutoff)
                 dao.pruneDnsOlderThan(cutoff)
+                dao.pruneHttpOlderThan(cutoff)
             }
         }
         scope.launch {

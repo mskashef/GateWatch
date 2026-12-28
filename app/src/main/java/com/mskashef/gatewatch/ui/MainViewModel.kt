@@ -15,8 +15,10 @@ import com.mskashef.gatewatch.data.DomainSource
 import com.mskashef.gatewatch.data.ExportFormat
 import com.mskashef.gatewatch.data.ExportManager
 import com.mskashef.gatewatch.data.FlowEntity
+import com.mskashef.gatewatch.data.HttpExchangeEntity
 import com.mskashef.gatewatch.data.ThemeMode
 import com.mskashef.gatewatch.data.TotalsSummary
+import com.mskashef.gatewatch.inspect.CaInfo
 import com.mskashef.gatewatch.vpn.InstalledAppItem
 import com.mskashef.gatewatch.vpn.VpnRuntimeState
 import com.mskashef.gatewatch.vpn.VpnStatusBus
@@ -39,9 +41,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val dao = app.database.dao()
     val settingsStore = app.settingsStore
     val uidResolver = app.uidResolver
+    private val caManager = app.caManager
 
     val settings: StateFlow<AppSettings> = settingsStore.settings
     val vpnState: StateFlow<VpnRuntimeState> = VpnStatusBus.state
+
+    private val _caInfo = MutableStateFlow(caManager.getCaInfo())
+    val caInfo: StateFlow<CaInfo> = _caInfo.asStateFlow()
+
+    private val _isCaInstalled = MutableStateFlow(caManager.isCaInstalledInSystem())
+    val isCaInstalled: StateFlow<Boolean> = _isCaInstalled.asStateFlow()
+
+    val httpExchanges: StateFlow<List<HttpExchangeEntity>> = dao.observeRecentHttpExchanges(300).stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
+    val httpCount: StateFlow<Int> = dao.observeHttpCount().stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = 0
+    )
+
+    private val _selectedHttpExchange = MutableStateFlow<HttpExchangeEntity?>(null)
+    val selectedHttpExchange: StateFlow<HttpExchangeEntity?> = _selectedHttpExchange.asStateFlow()
 
     val totals: StateFlow<TotalsSummary> = dao.observeTotals().stateIn(
         scope = viewModelScope,
@@ -141,6 +165,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _selectedFlow.value = flow
     }
 
+    fun selectHttpExchange(exchange: HttpExchangeEntity?) {
+        _selectedHttpExchange.value = exchange
+    }
+
+    fun refreshCaState() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _caInfo.value = caManager.getCaInfo()
+            _isCaInstalled.value = caManager.isCaInstalledInSystem()
+        }
+    }
+
+    fun ensureAndExportCa(uri: Uri, onComplete: (Result<String>) -> Unit) {
+        viewModelScope.launch {
+            val res = caManager.exportCaPem(uri)
+            _caInfo.value = caManager.getCaInfo()
+            _isCaInstalled.value = caManager.isCaInstalledInSystem()
+            onComplete(res)
+        }
+    }
+
+    fun regenerateCa(onDone: (CaInfo) -> Unit) {
+        viewModelScope.launch {
+            val info = withContext(Dispatchers.IO) { caManager.regenerateCa() }
+            _caInfo.value = info
+            _isCaInstalled.value = false
+            onDone(info)
+        }
+    }
+
     fun setLanguage(language: AppLanguage) = settingsStore.setLanguage(language)
     fun setThemeMode(mode: ThemeMode) = settingsStore.setThemeMode(mode)
     fun setDynamicColor(enabled: Boolean) = settingsStore.setDynamicColor(enabled)
@@ -148,11 +201,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setCaptureMode(mode: CaptureMode) = settingsStore.setCaptureMode(mode)
     fun setTargetApp(pkg: String, label: String) = settingsStore.setTargetApp(pkg, label)
     fun setRetentionDays(days: Int) = settingsStore.setRetentionDays(days)
+    fun setTlsInspectionEnabled(enabled: Boolean) = settingsStore.setTlsInspectionEnabled(enabled)
+    fun setMaskSensitiveHeaders(enabled: Boolean) = settingsStore.setMaskSensitiveHeaders(enabled)
 
     fun clearAllLogs(onDone: () -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
             dao.clearFlows()
             dao.clearDnsEvents()
+            dao.clearHttpExchanges()
             withContext(Dispatchers.Main) { onDone() }
         }
     }
