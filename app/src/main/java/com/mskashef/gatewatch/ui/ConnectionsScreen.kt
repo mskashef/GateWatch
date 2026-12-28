@@ -1,6 +1,7 @@
 package com.mskashef.gatewatch.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -35,8 +36,6 @@ import androidx.compose.material.icons.rounded.VerticalAlignTop
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconToggleButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -107,7 +106,7 @@ fun ConnectionsScreen(
 
     LaunchedEffect(newestFlowId, isFlowsAtTop, autoScroll) {
         if (autoScroll && newestFlowId > 0L) {
-            flowsListState.animateScrollToItem(0)
+            smoothJumpToTop(flowsListState)
             seenTopFlowId = newestFlowId
         } else if (isFlowsAtTop) {
             if (newestFlowId > 0L) {
@@ -132,7 +131,7 @@ fun ConnectionsScreen(
 
     LaunchedEffect(newestDnsId, isDnsAtTop, autoScroll) {
         if (autoScroll && newestDnsId > 0L) {
-            dnsListState.animateScrollToItem(0)
+            smoothJumpToTop(dnsListState)
             seenTopDnsId = newestDnsId
         } else if (isDnsAtTop) {
             if (newestDnsId > 0L) {
@@ -280,7 +279,10 @@ fun ConnectionsScreen(
                             DnsRow(
                                 dns = dns,
                                 settings = settings,
-                                modifier = Modifier.animateItem()
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = tween(160),
+                                    fadeOutSpec = tween(100)
+                                )
                             )
                         }
                         item { Spacer(modifier = Modifier.height(12.dp)) }
@@ -317,7 +319,10 @@ fun ConnectionsScreen(
                                 flow = flow,
                                 settings = settings,
                                 uidResolver = uidResolver,
-                                modifier = Modifier.animateItem(),
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = tween(160),
+                                    fadeOutSpec = tween(100)
+                                ),
                                 onClick = { onSelectFlow(flow) }
                             )
                         }
@@ -344,10 +349,10 @@ fun ConnectionsScreen(
                     modifier = Modifier.clickable {
                         scope.launch {
                             if (showDns) {
-                                dnsListState.animateScrollToItem(0)
+                                smoothJumpToTop(dnsListState)
                                 seenTopDnsId = newestDnsId
                             } else {
-                                flowsListState.animateScrollToItem(0)
+                                smoothJumpToTop(flowsListState)
                                 seenTopFlowId = newestFlowId
                             }
                         }
@@ -492,15 +497,17 @@ private fun ConnectionRow(
         else -> Color(0xFF546E7A)
     }
 
-    val category = DomainClassifier.classify(flow.domain)
+    val category = remember(flow.domain) { DomainClassifier.classify(flow.domain) }
     val title = flow.domain ?: "${flow.dstIp}:${flow.dstPort}"
     val subtitleEndpoint = if (flow.domain != null) "${flow.dstIp}:${flow.dstPort}" else stringResource(R.string.domain_unknown)
-    val timeLabel = DateDisplay.formatTime(
-        epochMs = flow.startedAt,
-        language = settings.language,
-        calendar = settings.calendarType,
-        includeSeconds = true
-    )
+    val timeLabel = remember(flow.startedAt, settings.language, settings.calendarType) {
+        DateDisplay.formatTime(
+            epochMs = flow.startedAt,
+            language = settings.language,
+            calendar = settings.calendarType,
+            includeSeconds = true
+        )
+    }
 
     Surface(
         modifier = modifier
@@ -541,7 +548,6 @@ private fun ConnectionRow(
                     overflow = TextOverflow.Ellipsis
                 )
                 Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
@@ -615,4 +621,15 @@ private fun ConnectionRow(
             }
         }
     }
+}
+
+/**
+ * Telegram-style smooth jump: if far down the list, snap close to the top first
+ * so Compose doesn't measure and animate through hundreds of off-screen rows.
+ */
+private suspend fun smoothJumpToTop(listState: LazyListState) {
+    if (listState.firstVisibleItemIndex > 10) {
+        listState.scrollToItem(6)
+    }
+    listState.animateScrollToItem(0)
 }
