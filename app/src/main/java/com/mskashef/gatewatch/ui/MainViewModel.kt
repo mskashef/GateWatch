@@ -125,9 +125,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _protocolFilter = MutableStateFlow(ConnectionFilter.ALL)
     val protocolFilter: StateFlow<ConnectionFilter> = _protocolFilter.asStateFlow()
 
-    private val _timeRangeFilter = MutableStateFlow(TimeRangeFilter.ALL)
-    val timeRangeFilter: StateFlow<TimeRangeFilter> = _timeRangeFilter.asStateFlow()
-
     private val _appFilterUid = MutableStateFlow<Int?>(null)
     val appFilterUid: StateFlow<Int?> = _appFilterUid.asStateFlow()
 
@@ -151,12 +148,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         dao.observeRecentFlows(600),
         _searchQuery,
         _protocolFilter,
-        _appFilterUid,
-        _timeRangeFilter
-    ) { flows, query, filter, uidFilter, timeRange ->
-        val timeFiltered = ConnectionsGrouping.filterByTimeRange(flows, timeRange)
+        _appFilterUid
+    ) { flows, query, filter, uidFilter ->
         val q = query.trim().lowercase()
-        timeFiltered.filter { f ->
+        flows.filter { f ->
             if (uidFilter != null && f.uid != uidFilter) return@filter false
             val matchesFilter = when (filter) {
                 ConnectionFilter.ALL -> true
@@ -200,10 +195,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setProtocolFilter(filter: ConnectionFilter) {
         _protocolFilter.value = filter
-    }
-
-    fun setTimeRangeFilter(range: TimeRangeFilter) {
-        _timeRangeFilter.value = range
     }
 
     fun filterByApp(uid: Int?, label: String?) {
@@ -280,7 +271,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     ) = settingsStore.setUpstreamProxy(enabled, host, port, user, pass, appPackage)
 
     fun setAutoScrollConnections(enabled: Boolean) = settingsStore.setAutoScrollConnections(enabled)
-    fun setGroupConnections(enabled: Boolean) = settingsStore.setGroupConnections(enabled)
 
     fun clearAllLogs(onDone: () -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {

@@ -125,17 +125,6 @@
     <string name="dns_empty">No DNS queries recorded yet.</string>
     <string name="connections_new_count">%1$d new</string>
     <string name="connections_auto_scroll">Live</string>
-    <string name="connections_grouped">Grouped</string>
-    <string name="connections_time_all">All time</string>
-    <string name="connections_time_5m">5m</string>
-    <string name="connections_time_1h">1h</string>
-    <string name="connections_time_today">Today</string>
-    <string name="connections_section_recent">Last 5 minutes</string>
-    <string name="connections_section_today">Today</string>
-    <string name="connections_section_yesterday">Yesterday</string>
-    <string name="connections_summary_raw">%1$d flows · %2$d blocked · %3$s</string>
-    <string name="connections_summary_grouped">%1$d flows (%2$d groups) · %3$d blocked · %4$s</string>
-    <string name="connections_group_show_more">Show %1$d more</string>
     <string name="detail_domain_category">Endpoint category</string>
     <string name="picker_multi_title">Inspect apps (%1$d selected)</string>
     <string name="tls_toggle_desc_multi">All other apps bypass inspection and continue normally with metadata logging.</string>
