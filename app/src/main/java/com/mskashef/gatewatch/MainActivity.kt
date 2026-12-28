@@ -69,6 +69,8 @@ import com.mskashef.gatewatch.ui.MultiAppPickerDialog
 import com.mskashef.gatewatch.ui.SettingsScreen
 import com.mskashef.gatewatch.ui.theme.GateWatchTheme
 import com.mskashef.gatewatch.vpn.GateWatchVpnService
+import com.mskashef.gatewatch.vpn.VpnStatusBus
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -392,6 +394,40 @@ private fun GateWatchRoot(
                     totals = totals,
                     scrollState = homeScrollState,
                     onStartStop = ::startOrStopVpn,
+                    onToggleUpstreamProxy = {
+                        val next = !settings.upstreamProxyEnabled
+                        viewModel.setUpstreamProxy(
+                            enabled = next,
+                            host = settings.upstreamProxyHost,
+                            port = settings.upstreamProxyPort,
+                            user = settings.upstreamProxyUser,
+                            pass = settings.upstreamProxyPass,
+                            appPackage = settings.upstreamProxyAppPackage
+                        )
+                        if (vpnState.isRunning) {
+                            scope.launch {
+                                GateWatchVpnService.stop(activity)
+                                repeat(25) {
+                                    if (!VpnStatusBus.state.value.isRunning) return@repeat
+                                    delay(100L)
+                                }
+                                GateWatchVpnService.start(activity)
+                                snackbarHostState.showSnackbar(
+                                    context.getString(
+                                        if (next) R.string.home_proxy_switched_on else R.string.home_proxy_switched_off
+                                    )
+                                )
+                            }
+                        } else {
+                            scope.launch {
+                                snackbarHostState.showSnackbar(
+                                    context.getString(
+                                        if (next) R.string.home_proxy_switched_on else R.string.home_proxy_switched_off
+                                    )
+                                )
+                            }
+                        }
+                    },
                     onDisableTlsInspection = {
                         viewModel.setTlsInspectionEnabled(false)
                         if (vpnState.tlsInspectionActive) {

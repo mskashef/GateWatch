@@ -105,6 +105,9 @@
     <string name="home_tls_warning_body_idle">%1$d app(s) selected. May break pinned or non-HTTP apps when monitoring starts.</string>
     <string name="home_tls_warning_turn_off">Turn off</string>
     <string name="home_tls_disabled_restart_hint">Disabled. Stop and restart monitoring to apply immediately.</string>
+    <string name="home_proxy_toggle">Proxy</string>
+    <string name="home_proxy_switched_on">Upstream SOCKS5 proxy enabled.</string>
+    <string name="home_proxy_switched_off">Upstream SOCKS5 proxy disabled.</string>
     <string name="home_session_title">Current session</string>
     <string name="home_stored_title">Stored history</string>
     <string name="home_privacy_note">No HTTPS decryption is performed in Phase 1. Domains are extracted passively from DNS, TLS SNI, and HTTP Host headers.</string>

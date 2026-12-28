@@ -66,6 +66,7 @@ fun HomeScreen(
     totals: TotalsSummary,
     scrollState: ScrollState = rememberScrollState(),
     onStartStop: () -> Unit,
+    onToggleUpstreamProxy: () -> Unit,
     onDisableTlsInspection: () -> Unit,
     onOpenFirewall: () -> Unit,
     onOpenSettings: () -> Unit
@@ -150,27 +151,68 @@ fun HomeScreen(
                         }
                     }
 
-                    Button(
-                        onClick = onStartStop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (active) Color.White else Color(0xFF26C6DA),
-                            contentColor = if (active) Color(0xFF004D40) else Color(0xFF00252A)
-                        )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = if (active) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                            contentDescription = null
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(if (active) R.string.action_stop else R.string.action_start),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Button(
+                            onClick = onStartStop,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(50.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (active) Color.White else Color(0xFF26C6DA),
+                                contentColor = if (active) Color(0xFF004D40) else Color(0xFF00252A)
+                            )
+                        ) {
+                            Icon(
+                                imageVector = if (active) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                                contentDescription = null
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(if (active) R.string.action_stop else R.string.action_start),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+
+                        val proxyOn = settings.upstreamProxyEnabled
+                        Surface(
+                            modifier = Modifier
+                                .height(50.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable(onClick = onToggleUpstreamProxy),
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (proxyOn) {
+                                Color(0xFF80FFE8).copy(alpha = 0.28f)
+                            } else {
+                                Color.White.copy(alpha = 0.14f)
+                            }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Router,
+                                    contentDescription = stringResource(R.string.home_proxy_toggle),
+                                    tint = if (proxyOn) Color(0xFF80FFE8) else Color.White.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.home_proxy_toggle),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (proxyOn) Color(0xFF80FFE8) else Color.White,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                     }
                 }
             }
