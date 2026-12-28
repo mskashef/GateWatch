@@ -75,20 +75,26 @@ class GateWatchVpnService : VpnService() {
             .addRoute("::", 0)
             .setBlocking(false)
 
-        // Always exclude GateWatch itself to prevent VPN routing loops
-        runCatching { builder.addDisallowedApplication(packageName) }
-
+        // Android forbids calling addAllowedApplication() and addDisallowedApplication() together:
+        // - SINGLE_APP: allow only targetPkg (GateWatch itself is automatically excluded).
+        // - ALL_APPS: disallow GateWatch itself to prevent VPN routing loops.
         if (targetPkg != null) {
-            val allowed = runCatching {
+            val allowError = runCatching {
                 builder.addAllowedApplication(targetPkg)
-                true
-            }.getOrDefault(false)
-            if (!allowed) {
-                VpnStatusBus.resetStopped("Selected app is no longer installed.")
+                null
+            }.getOrElse { it }
+            if (allowError != null) {
+                Log.e(TAG, "addAllowedApplication($targetPkg) failed", allowError)
+                VpnStatusBus.resetStopped(
+                    "Unable to filter app ($targetPkg): ${allowError.message ?: allowError.javaClass.simpleName}"
+                )
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return
             }
+        } else {
+            runCatching { builder.addDisallowedApplication(packageName) }
+                .onFailure { Log.e(TAG, "addDisallowedApplication($packageName) failed", it) }
         }
 
         val pfd = runCatching { builder.establish() }.getOrNull()
