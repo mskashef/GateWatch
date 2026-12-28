@@ -470,16 +470,15 @@ Java_com_mskashef_gatewatch_vpn_ZdtunEngine_nativeRun(
 
     while (g_running) {
         fd_set rd_fds, wr_fds;
-        FD_ZERO(&rd_fds);
-        FD_ZERO(&wr_fds);
+        int max_fd = 0;
 
-        int max_fd = ctx.tun_fd;
-        if (ctx.stop_pipe_rd > max_fd) max_fd = ctx.stop_pipe_rd;
+        // NOTE: zdtun_fds() OVERWRITES max_fd, rd_fds, and wr_fds — so call it FIRST!
+        zdtun_fds(ctx.tun, &max_fd, &rd_fds, &wr_fds);
 
         FD_SET(ctx.tun_fd, &rd_fds);
         FD_SET(ctx.stop_pipe_rd, &rd_fds);
-
-        zdtun_fds(ctx.tun, &max_fd, &rd_fds, &wr_fds);
+        if (ctx.tun_fd > max_fd) max_fd = ctx.tun_fd;
+        if (ctx.stop_pipe_rd > max_fd) max_fd = ctx.stop_pipe_rd;
 
         struct timeval tv;
         tv.tv_sec = 0;
