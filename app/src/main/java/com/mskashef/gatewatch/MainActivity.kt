@@ -19,6 +19,7 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -175,6 +176,8 @@ private fun GateWatchRoot(
     val homeScrollState = rememberScrollState()
     val firewallScrollState = rememberScrollState()
     val settingsScrollState = rememberScrollState()
+    val flowsListState = rememberLazyListState()
+    val dnsListState = rememberLazyListState()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -409,6 +412,8 @@ private fun GateWatchRoot(
                     appFilterLabel = appFilterLabel,
                     settings = settings,
                     uidResolver = viewModel.uidResolver,
+                    flowsListState = flowsListState,
+                    dnsListState = dnsListState,
                     onSearchChange = viewModel::setSearchQuery,
                     onFilterChange = viewModel::setProtocolFilter,
                     onClearAppFilter = { viewModel.filterByApp(null, null) },

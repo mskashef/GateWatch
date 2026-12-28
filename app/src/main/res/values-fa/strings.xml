@@ -118,6 +118,7 @@
     <string name="filter_all">همه</string>
     <string name="filter_trackers">ردیاب‌ها</string>
     <string name="dns_empty">هنوز درخواست DNS ثبت نشده است.</string>
+    <string name="connections_new_count">%1$d مورد جدید</string>
     <string name="detail_domain_category">دسته‌بندی مقصد</string>
     <string name="picker_multi_title">برنامه‌های بازرسی (%1$d انتخاب‌شده)</string>
     <string name="tls_toggle_desc_multi">سایر برنامه‌ها بدون بازرسی و با ثبت متادیتای کامل به کار خود ادامه می‌دهند.</string>

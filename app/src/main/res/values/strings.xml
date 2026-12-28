@@ -118,6 +118,7 @@
     <string name="filter_all">All</string>
     <string name="filter_trackers">Trackers</string>
     <string name="dns_empty">No DNS queries recorded yet.</string>
+    <string name="connections_new_count">%1$d new</string>
     <string name="detail_domain_category">Endpoint category</string>
     <string name="picker_multi_title">Inspect apps (%1$d selected)</string>
     <string name="tls_toggle_desc_multi">All other apps bypass inspection and continue normally with metadata logging.</string>

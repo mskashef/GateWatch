@@ -1,5 +1,10 @@
 package com.mskashef.gatewatch.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -15,13 +20,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -35,9 +43,13 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +58,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import com.mskashef.gatewatch.R
 import com.mskashef.gatewatch.core.DateDisplay
 import com.mskashef.gatewatch.core.Formatters
@@ -68,12 +81,60 @@ fun ConnectionsScreen(
     appFilterLabel: String?,
     settings: AppSettings,
     uidResolver: UidResolver,
+    flowsListState: LazyListState = rememberLazyListState(),
+    dnsListState: LazyListState = rememberLazyListState(),
     onSearchChange: (String) -> Unit,
     onFilterChange: (ConnectionFilter) -> Unit,
     onClearAppFilter: () -> Unit,
     onSelectFlow: (FlowEntity) -> Unit
 ) {
     var showDns by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    // Track unseen newest items for Telegram-style "↑ N new" pill
+    val isFlowsAtTop by remember {
+        derivedStateOf {
+            flowsListState.firstVisibleItemIndex == 0 && flowsListState.firstVisibleItemScrollOffset < 48
+        }
+    }
+    var seenTopFlowId by remember { mutableLongStateOf(flows.firstOrNull()?.id ?: 0L) }
+    val newestFlowId = flows.firstOrNull()?.id ?: 0L
+
+    LaunchedEffect(newestFlowId, isFlowsAtTop) {
+        if (isFlowsAtTop) {
+            if (newestFlowId > 0L) {
+                flowsListState.scrollToItem(0)
+            }
+            seenTopFlowId = newestFlowId
+        }
+    }
+
+    val unseenFlowsCount = remember(flows, seenTopFlowId, isFlowsAtTop) {
+        if (isFlowsAtTop || seenTopFlowId == 0L) 0
+        else flows.count { it.id > seenTopFlowId }
+    }
+
+    val isDnsAtTop by remember {
+        derivedStateOf {
+            dnsListState.firstVisibleItemIndex == 0 && dnsListState.firstVisibleItemScrollOffset < 48
+        }
+    }
+    var seenTopDnsId by remember { mutableLongStateOf(dnsEvents.firstOrNull()?.id ?: 0L) }
+    val newestDnsId = dnsEvents.firstOrNull()?.id ?: 0L
+
+    LaunchedEffect(newestDnsId, isDnsAtTop) {
+        if (isDnsAtTop) {
+            if (newestDnsId > 0L) {
+                dnsListState.scrollToItem(0)
+            }
+            seenTopDnsId = newestDnsId
+        }
+    }
+
+    val unseenDnsCount = remember(dnsEvents, seenTopDnsId, isDnsAtTop) {
+        if (isDnsAtTop || seenTopDnsId == 0L) 0
+        else dnsEvents.count { it.id > seenTopDnsId }
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -155,74 +216,129 @@ fun ConnectionsScreen(
             }
         }
 
-        if (showDns) {
-            val q = searchQuery.trim().lowercase()
-            val filteredDns = remember(dnsEvents, q) {
-                if (q.isEmpty()) dnsEvents else dnsEvents.filter { d ->
-                    d.domain.lowercase().contains(q) ||
-                        d.resolvedIps.lowercase().contains(q) ||
-                        d.appName.lowercase().contains(q)
-                }
-            }
-            if (filteredDns.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(32.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = stringResource(R.string.dns_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(filteredDns, key = { it.id }) { dns ->
-                        DnsRow(dns = dns, settings = settings)
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (showDns) {
+                val q = searchQuery.trim().lowercase()
+                val filteredDns = remember(dnsEvents, q) {
+                    if (q.isEmpty()) dnsEvents else dnsEvents.filter { d ->
+                        d.domain.lowercase().contains(q) ||
+                            d.resolvedIps.lowercase().contains(q) ||
+                            d.appName.lowercase().contains(q)
                     }
-                    item { Spacer(modifier = Modifier.height(12.dp)) }
                 }
-            }
-        } else {
-            if (flows.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(32.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    val emptyText = if (searchQuery.isNotBlank() || protocolFilter != ConnectionFilter.ALL || appFilterLabel != null) {
-                        stringResource(R.string.empty_filtered)
-                    } else {
-                        stringResource(R.string.empty_connections)
-                    }
-                    Text(
-                        text = emptyText,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(flows, key = { it.id }) { flow ->
-                        ConnectionRow(
-                            flow = flow,
-                            settings = settings,
-                            uidResolver = uidResolver,
-                            onClick = { onSelectFlow(flow) }
+                if (filteredDns.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(32.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(R.string.dns_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    item { Spacer(modifier = Modifier.height(12.dp)) }
+                } else {
+                    LazyColumn(
+                        state = dnsListState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(filteredDns, key = { it.id }) { dns ->
+                            DnsRow(
+                                dns = dns,
+                                settings = settings,
+                                modifier = Modifier.animateItem()
+                            )
+                        }
+                        item { Spacer(modifier = Modifier.height(12.dp)) }
+                    }
+                }
+            } else {
+                if (flows.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(32.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val emptyText = if (searchQuery.isNotBlank() || protocolFilter != ConnectionFilter.ALL || appFilterLabel != null) {
+                            stringResource(R.string.empty_filtered)
+                        } else {
+                            stringResource(R.string.empty_connections)
+                        }
+                        Text(
+                            text = emptyText,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        state = flowsListState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(flows, key = { it.id }) { flow ->
+                            ConnectionRow(
+                                flow = flow,
+                                settings = settings,
+                                uidResolver = uidResolver,
+                                modifier = Modifier.animateItem(),
+                                onClick = { onSelectFlow(flow) }
+                            )
+                        }
+                        item { Spacer(modifier = Modifier.height(12.dp)) }
+                    }
+                }
+            }
+
+            // Telegram-style floating "↑ N new" pill when scrolled away from top
+            val activeUnseen = if (showDns) unseenDnsCount else unseenFlowsCount
+            androidx.compose.animation.AnimatedVisibility(
+                visible = activeUnseen > 0,
+                enter = fadeIn() + slideInVertically { -it },
+                exit = fadeOut() + slideOutVertically { -it },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 10.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    shadowElevation = 6.dp,
+                    modifier = Modifier.clickable {
+                        scope.launch {
+                            if (showDns) {
+                                dnsListState.animateScrollToItem(0)
+                                seenTopDnsId = newestDnsId
+                            } else {
+                                flowsListState.animateScrollToItem(0)
+                                seenTopFlowId = newestFlowId
+                            }
+                        }
+                    }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowUp,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.connections_new_count, activeUnseen),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }
@@ -232,7 +348,8 @@ fun ConnectionsScreen(
 @Composable
 private fun DnsRow(
     dns: DnsEntity,
-    settings: AppSettings
+    settings: AppSettings,
+    modifier: Modifier = Modifier
 ) {
     val category = DomainClassifier.classify(dns.domain)
     val qTypeName = when (dns.queryType) {
@@ -244,7 +361,7 @@ private fun DnsRow(
         else -> "T${dns.queryType}"
     }
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 1.dp
@@ -336,6 +453,7 @@ private fun ConnectionRow(
     flow: FlowEntity,
     settings: AppSettings,
     uidResolver: UidResolver,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val protoColor = when (flow.protocol) {
@@ -355,7 +473,7 @@ private fun ConnectionRow(
     )
 
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
