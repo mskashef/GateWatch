@@ -7,14 +7,27 @@ class ZdtunEngine : TunnelEngine {
     private external fun nativeRun(
         tunFd: Int,
         mtu: Int,
-        mitmPort: Int,
+        proxyHost: String?,
+        proxyPort: Int,
+        isUpstreamProxy: Boolean,
+        proxyUser: String?,
+        proxyPass: String?,
         callbacks: NativeTunnelCallbacks
     ): Int
 
     private external fun nativeStop()
 
-    override fun run(tunFd: Int, mtu: Int, mitmPort: Int, callbacks: NativeTunnelCallbacks): Int {
-        return nativeRun(tunFd, mtu, mitmPort, callbacks)
+    override fun run(
+        tunFd: Int,
+        mtu: Int,
+        proxyHost: String?,
+        proxyPort: Int,
+        isUpstreamProxy: Boolean,
+        proxyUser: String?,
+        proxyPass: String?,
+        callbacks: NativeTunnelCallbacks
+    ): Int {
+        return nativeRun(tunFd, mtu, proxyHost, proxyPort, isUpstreamProxy, proxyUser, proxyPass, callbacks)
     }
 
     override fun stop() {

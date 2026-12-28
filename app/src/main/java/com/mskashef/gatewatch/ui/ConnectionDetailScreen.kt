@@ -14,8 +14,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.AppBlocking
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
@@ -49,6 +51,7 @@ import com.mskashef.gatewatch.inspect.DomainClassifier
 import com.mskashef.gatewatch.ui.components.AppIconImage
 import com.mskashef.gatewatch.ui.components.SectionCard
 import com.mskashef.gatewatch.ui.components.SectionRowDivider
+import com.mskashef.gatewatch.ui.components.SettingActionRow
 import com.mskashef.gatewatch.ui.components.SettingInfoRow
 import com.mskashef.gatewatch.vpn.UidResolver
 
@@ -58,6 +61,8 @@ fun ConnectionDetailScreen(
     flow: FlowEntity,
     settings: AppSettings,
     uidResolver: UidResolver,
+    onToggleBlockApp: (String) -> Unit,
+    onToggleBlockDomain: (String) -> Unit,
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -85,6 +90,40 @@ fun ConnectionDetailScreen(
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            val pkg = flow.packageName
+            val dom = flow.domain
+            if (pkg != null || dom != null) {
+                SectionCard(title = stringResource(R.string.fw_quick_actions)) {
+                    if (pkg != null) {
+                        val appBlocked = pkg in settings.blockedPackages
+                        SettingActionRow(
+                            icon = Icons.Rounded.AppBlocking,
+                            badgeColor = if (appBlocked) Color(0xFF2E7D32) else Color(0xFFD32F2F),
+                            title = stringResource(
+                                if (appBlocked) R.string.fw_unblock_app else R.string.fw_block_app
+                            ),
+                            subtitle = flow.appName,
+                            onClick = { onToggleBlockApp(pkg) }
+                        )
+                    }
+                    if (pkg != null && dom != null) {
+                        SectionRowDivider()
+                    }
+                    if (dom != null) {
+                        val domBlocked = dom.lowercase() in settings.blockedDomains
+                        SettingActionRow(
+                            icon = Icons.Rounded.Block,
+                            badgeColor = if (domBlocked) Color(0xFF2E7D32) else Color(0xFFE65100),
+                            title = stringResource(
+                                if (domBlocked) R.string.fw_unblock_domain else R.string.fw_block_domain
+                            ),
+                            subtitle = dom,
+                            onClick = { onToggleBlockDomain(dom) }
+                        )
+                    }
+                }
+            }
+
             SectionCard(title = stringResource(R.string.detail_section_app)) {
                 Row(
                     modifier = Modifier

@@ -6,6 +6,7 @@ import com.mskashef.gatewatch.data.CaptureMode
 import com.mskashef.gatewatch.data.DnsEntity
 import com.mskashef.gatewatch.data.DomainSource
 import com.mskashef.gatewatch.data.FlowEntity
+import com.mskashef.gatewatch.data.FlowStatus
 import com.mskashef.gatewatch.data.GateWatchDao
 import com.mskashef.gatewatch.inspect.DnsParser
 import com.mskashef.gatewatch.inspect.HttpHostParser
@@ -36,8 +37,10 @@ data class VpnRuntimeState(
     val sessionRxBytes: Long = 0L,
     val activeFlows: Int = 0,
     val totalFlows: Int = 0,
+    val blockedFlows: Int = 0,
     val tlsInspectionActive: Boolean = false,
     val inspectedAppCount: Int = 0,
+    val upstreamProxyActive: Boolean = false,
     val lastError: String? = null
 )
 
@@ -62,10 +65,12 @@ class FlowTracker(
     private val dao: GateWatchDao,
     private val uidResolver: UidResolver,
     private val protectFn: (Int) -> Boolean,
+    private val firewallProvider: () -> FirewallSnapshot,
     private val singleAppPackage: String?,
     private val singleAppUid: Int?,
     private val inspectedUids: Set<Int> = emptySet(),
     private val inspectionProxy: LocalInspectionProxy? = null,
+    private val upstreamProxyEnabled: Boolean = false,
     private val retentionDays: Int
 ) : NativeTunnelCallbacks {
 
@@ -94,6 +99,7 @@ class FlowTracker(
         val startedAt: Long,
         var lastSeenAt: Long,
         var endedAt: Long? = null,
+        var isBlocked: Boolean = false,
         @Volatile var dirty: Boolean = true,
         @Volatile var closed: Boolean = false
     ) {
@@ -119,7 +125,8 @@ class FlowTracker(
             startedAt = startedAt,
             lastSeenAt = lastSeenAt,
             endedAt = endedAt,
-            isSingleAppMode = false
+            isSingleAppMode = false,
+            isBlocked = isBlocked
         )
     }
 
@@ -142,6 +149,7 @@ class FlowTracker(
     private val sessionTx = AtomicLong(0L)
     private val sessionRx = AtomicLong(0L)
     private val totalFlows = AtomicLong(0L)
+    private val blockedFlows = AtomicLong(0L)
 
     init {
         scope.launch {
@@ -182,14 +190,37 @@ class FlowTracker(
             singleAppUid = singleAppUid
         )
 
+        val fw = firewallProvider()
+        val cachedDomain = if (dstPort != 53) ipToDomainCache[dstIp] else null
+
+        // Local Firewall: immediately block disallowed apps or known blocked domains
+        if (FirewallRules.shouldBlockApp(fw, identity.packageName) ||
+            FirewallRules.shouldBlockDomain(fw, cachedDomain)
+        ) {
+            recordBlockedFlow(
+                uid = identity.uid,
+                packageName = identity.packageName,
+                appName = identity.appName,
+                protocol = protocol,
+                ipVersion = ipVersion,
+                srcIp = srcIp,
+                srcPort = srcPort,
+                dstIp = dstIp,
+                dstPort = dstPort,
+                domain = cachedDomain,
+                domainSource = if (cachedDomain != null) DomainSource.DNS else DomainSource.UNKNOWN,
+                timestampMs = startedAtMs
+            )
+            return NativeTunnelCallbacks.ACTION_DROP
+        }
+
         // Selective per-app HTTPS/HTTP inspection while ALL apps keep flowing normally
         val shouldInspect = inspectionProxy != null && identity.uid in inspectedUids
         if (shouldInspect) {
             if (protocol == Formatters.PROTO_UDP && dstPort == 443) {
-                return NativeTunnelCallbacks.ACTION_DROP_QUIC
+                return NativeTunnelCallbacks.ACTION_DROP
             }
             if (protocol == Formatters.PROTO_TCP && dstPort in INSPECTED_TCP_PORTS) {
-                val cachedDomain = ipToDomainCache[dstIp]
                 val flow = ActiveFlow(
                     nativeId = flowId,
                     uid = identity.uid,
@@ -220,7 +251,6 @@ class FlowTracker(
             }
         }
 
-        val cachedDomain = if (dstPort != 53) ipToDomainCache[dstIp] else null
         val flow = ActiveFlow(
             nativeId = flowId,
             uid = identity.uid,
@@ -239,7 +269,54 @@ class FlowTracker(
         )
         activeFlows[flowId] = flow
         totalFlows.incrementAndGet()
-        return NativeTunnelCallbacks.ACTION_NORMAL
+
+        // Route all allowed TCP/UDP through upstream SOCKS5 when enabled (skipping ICMP)
+        return if (upstreamProxyEnabled &&
+            (protocol == Formatters.PROTO_TCP || protocol == Formatters.PROTO_UDP)
+        ) {
+            NativeTunnelCallbacks.ACTION_INSPECT_PROXY
+        } else {
+            NativeTunnelCallbacks.ACTION_NORMAL
+        }
+    }
+
+    private fun recordBlockedFlow(
+        uid: Int,
+        packageName: String?,
+        appName: String,
+        protocol: Int,
+        ipVersion: Int,
+        srcIp: String,
+        srcPort: Int,
+        dstIp: String,
+        dstPort: Int,
+        domain: String?,
+        domainSource: String,
+        timestampMs: Long
+    ) {
+        totalFlows.incrementAndGet()
+        blockedFlows.incrementAndGet()
+        val blockedFlow = ActiveFlow(
+            nativeId = -System.nanoTime(),
+            uid = uid,
+            packageName = packageName,
+            appName = appName,
+            protocol = protocol,
+            ipVersion = ipVersion,
+            srcIp = srcIp,
+            srcPort = srcPort,
+            dstIp = dstIp,
+            dstPort = dstPort,
+            domain = domain,
+            domainSource = domainSource,
+            status = FlowStatus.BLOCKED,
+            startedAt = timestampMs,
+            lastSeenAt = timestampMs,
+            endedAt = timestampMs,
+            isBlocked = true,
+            closed = true
+        )
+        pendingClosed.add(blockedFlow)
     }
 
     override fun onConnectionUpdate(
@@ -307,20 +384,28 @@ class FlowTracker(
         isDns: Boolean,
         payload: ByteArray,
         timestampMs: Long
-    ): Boolean {
-        val flow = activeFlows[flowId] ?: return false
+    ): Int {
+        val flow = activeFlows[flowId] ?: return NativeTunnelCallbacks.PAYLOAD_CONTINUE
+        val fw = firewallProvider()
 
         if (isDns) {
             val isTcp = (protocol == Formatters.PROTO_TCP)
-            val dns = DnsParser.parse(payload, isTcp = isTcp) ?: return false
+            val dns = DnsParser.parse(payload, isTcp = isTcp) ?: return NativeTunnelCallbacks.PAYLOAD_CONTINUE
             val domain = dns.queryDomain
             if (domain != null) {
+                val blocked = FirewallRules.shouldBlockDomain(fw, domain)
                 if (flow.domain == null) {
                     flow.domain = domain
                     flow.domainSource = DomainSource.DNS
                     flow.dirty = true
                 }
-                if (dns.isResponse) {
+                if (blocked) {
+                    flow.isBlocked = true
+                    flow.status = FlowStatus.BLOCKED
+                    flow.dirty = true
+                    blockedFlows.incrementAndGet()
+                }
+                if (dns.isResponse && !blocked) {
                     for (ip in dns.resolvedIps) {
                         ipToDomainCache[ip] = domain
                     }
@@ -332,17 +417,20 @@ class FlowTracker(
                         appName = flow.appName,
                         domain = domain,
                         queryType = dns.queryType,
-                        resolvedIps = dns.resolvedIps.joinToString(", "),
+                        resolvedIps = if (blocked) "BLOCKED" else dns.resolvedIps.joinToString(", "),
                         rcode = dns.rcode,
                         isResponse = dns.isResponse,
                         timestamp = timestampMs
                     )
                 )
+                if (blocked) {
+                    return NativeTunnelCallbacks.PAYLOAD_BLOCK
+                }
             }
-            return false
+            return NativeTunnelCallbacks.PAYLOAD_CONTINUE
         }
 
-        if (!outbound) return false
+        if (!outbound) return NativeTunnelCallbacks.PAYLOAD_CONTINUE
 
         if (protocol == Formatters.PROTO_TCP) {
             val sni = TlsSniParser.extractSni(payload)
@@ -350,7 +438,12 @@ class FlowTracker(
                 flow.domain = sni
                 flow.domainSource = DomainSource.TLS_SNI
                 flow.dirty = true
-                return true
+                return if (FirewallRules.shouldBlockDomain(fw, sni)) {
+                    markFlowBlocked(flow)
+                    NativeTunnelCallbacks.PAYLOAD_BLOCK
+                } else {
+                    NativeTunnelCallbacks.PAYLOAD_DONE
+                }
             }
 
             val host = HttpHostParser.extractHost(payload)
@@ -358,7 +451,12 @@ class FlowTracker(
                 flow.domain = host
                 flow.domainSource = DomainSource.HTTP_HOST
                 flow.dirty = true
-                return true
+                return if (FirewallRules.shouldBlockDomain(fw, host)) {
+                    markFlowBlocked(flow)
+                    NativeTunnelCallbacks.PAYLOAD_BLOCK
+                } else {
+                    NativeTunnelCallbacks.PAYLOAD_DONE
+                }
             }
         } else if (protocol == Formatters.PROTO_UDP && dstPort == 443) {
             val quicSni = QuicSniParser.extractSni(payload)
@@ -366,11 +464,25 @@ class FlowTracker(
                 flow.domain = quicSni
                 flow.domainSource = DomainSource.QUIC_SNI
                 flow.dirty = true
-                return true
+                return if (FirewallRules.shouldBlockDomain(fw, quicSni)) {
+                    markFlowBlocked(flow)
+                    NativeTunnelCallbacks.PAYLOAD_BLOCK
+                } else {
+                    NativeTunnelCallbacks.PAYLOAD_DONE
+                }
             }
         }
 
-        return false
+        return NativeTunnelCallbacks.PAYLOAD_CONTINUE
+    }
+
+    private fun markFlowBlocked(flow: ActiveFlow) {
+        if (!flow.isBlocked) {
+            flow.isBlocked = true
+            flow.status = FlowStatus.BLOCKED
+            flow.dirty = true
+            blockedFlows.incrementAndGet()
+        }
     }
 
     private suspend fun flushToDb() {
@@ -422,7 +534,8 @@ class FlowTracker(
                     sessionTxBytes = sessionTx.get(),
                     sessionRxBytes = sessionRx.get(),
                     activeFlows = activeFlows.size,
-                    totalFlows = totalFlows.get().toInt()
+                    totalFlows = totalFlows.get().toInt(),
+                    blockedFlows = blockedFlows.get().toInt()
                 )
             }
         }.onFailure { err ->

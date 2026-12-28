@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -19,13 +20,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.Http
+import androidx.compose.material.icons.rounded.GppBad
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -51,9 +54,11 @@ import androidx.core.content.ContextCompat
 import com.mskashef.gatewatch.core.AppLanguage
 import com.mskashef.gatewatch.core.LocaleManager
 import com.mskashef.gatewatch.data.ExportFormat
+import com.mskashef.gatewatch.ui.AppDetailScreen
 import com.mskashef.gatewatch.ui.AppsSummaryScreen
 import com.mskashef.gatewatch.ui.ConnectionDetailScreen
 import com.mskashef.gatewatch.ui.ConnectionsScreen
+import com.mskashef.gatewatch.ui.FirewallScreen
 import com.mskashef.gatewatch.ui.HomeScreen
 import com.mskashef.gatewatch.ui.HttpExchangeDetailScreen
 import com.mskashef.gatewatch.ui.HttpInspectorScreen
@@ -70,9 +75,15 @@ import java.util.Locale
 private enum class NavTab(val labelRes: Int, val icon: ImageVector) {
     HOME(R.string.nav_home, Icons.Rounded.Shield),
     CONNECTIONS(R.string.nav_connections, Icons.Rounded.SwapVert),
-    HTTP(R.string.nav_http, Icons.Rounded.Http),
+    FIREWALL(R.string.nav_firewall, Icons.Rounded.GppBad),
     APPS(R.string.nav_apps, Icons.Rounded.Apps),
     SETTINGS(R.string.nav_settings, Icons.Rounded.Settings)
+}
+
+private enum class PickerPurpose {
+    INSPECT_APPS,
+    BLOCKED_APPS,
+    PROXY_APP
 }
 
 class MainActivity : ComponentActivity() {
@@ -145,6 +156,8 @@ private fun GateWatchRoot(
     val installedApps by viewModel.installedApps.collectAsState()
     val selectedFlow by viewModel.selectedFlow.collectAsState()
     val selectedHttp by viewModel.selectedHttpExchange.collectAsState()
+    val selectedAppSummary by viewModel.selectedAppSummary.collectAsState()
+    val selectedAppDomains by viewModel.selectedAppDomains.collectAsState()
     val httpExchanges by viewModel.httpExchanges.collectAsState()
     val flowCount by viewModel.flowCount.collectAsState()
     val dnsCount by viewModel.dnsCount.collectAsState()
@@ -153,8 +166,8 @@ private fun GateWatchRoot(
     val isCaInstalled by viewModel.isCaInstalled.collectAsState()
 
     var currentTab by remember { mutableStateOf(NavTab.HOME) }
-    var showAppPicker by remember { mutableStateOf(false) }
-    var pendingExportFormat by remember { mutableStateOf<ExportFormat?>(null) }
+    var activePicker by remember { mutableStateOf<PickerPurpose?>(null) }
+    var showHttpInspector by remember { mutableStateOf(false) }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -213,7 +226,6 @@ private fun GateWatchRoot(
                 }
             }
         }
-        pendingExportFormat = null
     }
 
     val exportJsonLauncher = rememberLauncherForActivityResult(
@@ -230,7 +242,6 @@ private fun GateWatchRoot(
                 }
             }
         }
-        pendingExportFormat = null
     }
 
     fun startOrStopVpn() {
@@ -253,7 +264,6 @@ private fun GateWatchRoot(
     }
 
     fun triggerExport(format: ExportFormat) {
-        pendingExportFormat = format
         val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
         val filename = "gatewatch-$stamp.${format.extension}"
         if (format == ExportFormat.CSV) {
@@ -273,12 +283,61 @@ private fun GateWatchRoot(
         return
     }
 
+    if (showHttpInspector) {
+        BackHandler { showHttpInspector = false }
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text(stringResource(R.string.tls_open_http_logs), fontWeight = FontWeight.Bold) },
+                    navigationIcon = {
+                        IconButton(onClick = { showHttpInspector = false }) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = stringResource(R.string.action_back)
+                            )
+                        }
+                    }
+                )
+            }
+        ) { padding ->
+            Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+                HttpInspectorScreen(
+                    exchanges = httpExchanges,
+                    settings = settings,
+                    onSelectExchange = viewModel::selectHttpExchange
+                )
+            }
+        }
+        return
+    }
+
+    val appDetail = selectedAppSummary
+    if (appDetail != null) {
+        AppDetailScreen(
+            summary = appDetail,
+            domains = selectedAppDomains,
+            settings = settings,
+            uidResolver = viewModel.uidResolver,
+            onToggleBlockApp = viewModel::toggleBlockedPackage,
+            onToggleBlockDomain = { viewModel.toggleBlockedDomain(it) },
+            onViewConnections = {
+                viewModel.filterByApp(appDetail.uid, appDetail.appName)
+                viewModel.selectAppSummary(null)
+                currentTab = NavTab.CONNECTIONS
+            },
+            onBack = { viewModel.selectAppSummary(null) }
+        )
+        return
+    }
+
     val detail = selectedFlow
     if (detail != null) {
         ConnectionDetailScreen(
             flow = detail,
             settings = settings,
             uidResolver = viewModel.uidResolver,
+            onToggleBlockApp = { pkg -> viewModel.toggleBlockedPackage(pkg) },
+            onToggleBlockDomain = { dom -> viewModel.toggleBlockedDomain(dom) },
             onBack = { viewModel.selectFlow(null) }
         )
         return
@@ -321,27 +380,9 @@ private fun GateWatchRoot(
                     settings = settings,
                     vpnState = vpnState,
                     totals = totals,
-                    caInfo = caInfo,
-                    isCaInstalled = isCaInstalled,
-                    uidResolver = viewModel.uidResolver,
                     onStartStop = ::startOrStopVpn,
-                    onOpenMultiAppPicker = {
-                        viewModel.loadInstalledApps()
-                        showAppPicker = true
-                    },
-                    onToggleTlsInspection = viewModel::setTlsInspectionEnabled,
-                    onExportCa = { exportCaLauncher.launch("gatewatch-ca.crt") },
-                    onOpenSecuritySettings = {
-                        val intent = Intent(Settings.ACTION_SECURITY_SETTINGS)
-                        runCatching { activity.startActivity(intent) }
-                    },
-                    onRegenerateCa = {
-                        viewModel.regenerateCa {
-                            scope.launch {
-                                snackbarHostState.showSnackbar(context.getString(R.string.tls_ca_regenerated))
-                            }
-                        }
-                    }
+                    onOpenFirewall = { currentTab = NavTab.FIREWALL },
+                    onOpenSettings = { currentTab = NavTab.SETTINGS }
                 )
 
                 NavTab.CONNECTIONS -> ConnectionsScreen(
@@ -358,19 +399,25 @@ private fun GateWatchRoot(
                     onSelectFlow = viewModel::selectFlow
                 )
 
-                NavTab.HTTP -> HttpInspectorScreen(
-                    exchanges = httpExchanges,
+                NavTab.FIREWALL -> FirewallScreen(
                     settings = settings,
-                    onSelectExchange = viewModel::selectHttpExchange
+                    vpnState = vpnState,
+                    totals = totals,
+                    uidResolver = viewModel.uidResolver,
+                    onToggleFirewall = viewModel::setFirewallEnabled,
+                    onToggleBlockTrackers = viewModel::setBlockTrackersEnabled,
+                    onOpenBlockedAppsPicker = {
+                        viewModel.loadInstalledApps()
+                        activePicker = PickerPurpose.BLOCKED_APPS
+                    },
+                    onAddBlockedDomain = viewModel::addBlockedDomain,
+                    onRemoveBlockedDomain = viewModel::removeBlockedDomain
                 )
 
                 NavTab.APPS -> AppsSummaryScreen(
                     summaries = appSummaries,
                     uidResolver = viewModel.uidResolver,
-                    onSelectApp = { summary ->
-                        viewModel.filterByApp(summary.uid, summary.appName)
-                        currentTab = NavTab.CONNECTIONS
-                    }
+                    onSelectApp = { summary -> viewModel.selectAppSummary(summary) }
                 )
 
                 NavTab.SETTINGS -> SettingsScreen(
@@ -378,12 +425,30 @@ private fun GateWatchRoot(
                     flowCount = flowCount,
                     dnsCount = dnsCount,
                     httpCount = httpCount,
+                    caInfo = caInfo,
+                    isCaInstalled = isCaInstalled,
                     onLanguageChange = onLanguageChanged,
                     onThemeChange = viewModel::setThemeMode,
                     onDynamicColorChange = viewModel::setDynamicColor,
                     onCalendarChange = viewModel::setCalendarType,
                     onRetentionChange = viewModel::setRetentionDays,
                     onMaskSensitiveHeadersChange = viewModel::setMaskSensitiveHeaders,
+                    onSaveUpstreamProxy = viewModel::setUpstreamProxy,
+                    onOpenProxyAppPicker = {
+                        viewModel.loadInstalledApps()
+                        activePicker = PickerPurpose.PROXY_APP
+                    },
+                    onToggleTlsInspection = viewModel::setTlsInspectionEnabled,
+                    onOpenInspectAppsPicker = {
+                        viewModel.loadInstalledApps()
+                        activePicker = PickerPurpose.INSPECT_APPS
+                    },
+                    onExportCa = { exportCaLauncher.launch("gatewatch-ca.crt") },
+                    onOpenSecuritySettings = {
+                        val intent = Intent(Settings.ACTION_SECURITY_SETTINGS)
+                        runCatching { activity.startActivity(intent) }
+                    },
+                    onOpenHttpInspector = { showHttpInspector = true },
                     onClearLogs = {
                         viewModel.clearAllLogs {
                             scope.launch {
@@ -397,14 +462,53 @@ private fun GateWatchRoot(
         }
     }
 
-    if (showAppPicker) {
-        MultiAppPickerDialog(
+    when (activePicker) {
+        PickerPurpose.INSPECT_APPS -> MultiAppPickerDialog(
             apps = installedApps,
             selectedPackages = settings.inspectionPackages,
             uidResolver = viewModel.uidResolver,
             onToggle = viewModel::toggleInspectionPackage,
             onClearAll = viewModel::clearInspectionPackages,
-            onDismiss = { showAppPicker = false }
+            onDismiss = { activePicker = null }
         )
+
+        PickerPurpose.BLOCKED_APPS -> MultiAppPickerDialog(
+            apps = installedApps,
+            selectedPackages = settings.blockedPackages,
+            uidResolver = viewModel.uidResolver,
+            onToggle = viewModel::toggleBlockedPackage,
+            onClearAll = viewModel::clearBlockedPackages,
+            onDismiss = { activePicker = null }
+        )
+
+        PickerPurpose.PROXY_APP -> MultiAppPickerDialog(
+            apps = installedApps,
+            selectedPackages = settings.upstreamProxyAppPackage?.let { setOf(it) } ?: emptySet(),
+            uidResolver = viewModel.uidResolver,
+            onToggle = { pkg ->
+                val next = if (settings.upstreamProxyAppPackage == pkg) null else pkg
+                viewModel.setUpstreamProxy(
+                    settings.upstreamProxyEnabled,
+                    settings.upstreamProxyHost,
+                    settings.upstreamProxyPort,
+                    settings.upstreamProxyUser,
+                    settings.upstreamProxyPass,
+                    next
+                )
+            },
+            onClearAll = {
+                viewModel.setUpstreamProxy(
+                    settings.upstreamProxyEnabled,
+                    settings.upstreamProxyHost,
+                    settings.upstreamProxyPort,
+                    settings.upstreamProxyUser,
+                    settings.upstreamProxyPass,
+                    null
+                )
+            },
+            onDismiss = { activePicker = null }
+        )
+
+        null -> Unit
     }
 }

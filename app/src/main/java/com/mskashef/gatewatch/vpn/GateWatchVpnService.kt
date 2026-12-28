@@ -47,10 +47,17 @@ class GateWatchVpnService : VpnService() {
         val app = application as GateWatchApp
         val settings = app.settingsStore.settings.value
 
-        // Always monitor metadata for ALL apps (excluding GateWatch itself).
-        // Alongside that, any apps selected in inspectionPackages are selectively routed
-        // through the local loopback HTTPS/HTTP inspection proxy when enabled.
-        val inspectedPackages = if (settings.tlsInspectionEnabled) {
+        // Always monitor metadata for ALL apps (excluding GateWatch itself and optional upstream proxy app).
+        val upstreamEnabled = settings.upstreamProxyEnabled && settings.upstreamProxyPort > 0
+        val upstreamHost = settings.upstreamProxyHost.ifBlank { "127.0.0.1" }
+        val upstreamPort = settings.upstreamProxyPort
+        val upstreamUser = settings.upstreamProxyUser
+        val upstreamPass = settings.upstreamProxyPass
+        val upstreamAppPkg = settings.upstreamProxyAppPackage?.takeIf { upstreamEnabled && it.isNotBlank() }
+
+        // If upstream SOCKS5 is active, zdtun's single proxy slot is used for upstream SOCKS5
+        // (keeping ALL apps working smoothly through v2rayNG/NekoBox/Clash!).
+        val inspectedPackages = if (settings.tlsInspectionEnabled && !upstreamEnabled) {
             settings.inspectionPackages
         } else {
             emptySet()
@@ -62,7 +69,7 @@ class GateWatchVpnService : VpnService() {
 
         val localizedCtx = LocaleManager.wrapContext(this, settings.language)
         ensureChannel(localizedCtx)
-        val notification = buildNotification(localizedCtx, inspectedUids.size, enableTlsInspection)
+        val notification = buildNotification(localizedCtx, inspectedUids.size, enableTlsInspection, upstreamEnabled)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
@@ -83,6 +90,12 @@ class GateWatchVpnService : VpnService() {
         // Exclude GateWatch itself to prevent VPN routing loops
         runCatching { builder.addDisallowedApplication(packageName) }
             .onFailure { Log.e(TAG, "addDisallowedApplication($packageName) failed", it) }
+
+        // Exclude the user's upstream proxy app (e.g. v2rayNG/NekoBox/Clash) to prevent loops
+        if (upstreamAppPkg != null && upstreamAppPkg != packageName) {
+            runCatching { builder.addDisallowedApplication(upstreamAppPkg) }
+                .onFailure { Log.e(TAG, "addDisallowedApplication($upstreamAppPkg) failed", it) }
+        }
 
         val pfd = runCatching { builder.establish() }.getOrNull()
         if (pfd == null) {
@@ -116,10 +129,20 @@ class GateWatchVpnService : VpnService() {
             dao = app.database.dao(),
             uidResolver = app.uidResolver,
             protectFn = { fd -> protect(fd) },
+            firewallProvider = {
+                val s = app.settingsStore.settings.value
+                FirewallSnapshot(
+                    enabled = s.firewallEnabled,
+                    blockTrackers = s.blockTrackersEnabled,
+                    blockedPackages = s.blockedPackages,
+                    blockedDomains = s.blockedDomains
+                )
+            },
             singleAppPackage = null,
             singleAppUid = null,
             inspectedUids = if (mitmPort > 0) inspectedUids else emptySet(),
             inspectionProxy = proxyRef,
+            upstreamProxyEnabled = upstreamEnabled,
             retentionDays = settings.retentionDays
         )
         tracker = flowTracker
@@ -147,14 +170,29 @@ class GateWatchVpnService : VpnService() {
                 targetAppName = null,
                 startedAtMs = startedAt,
                 tlsInspectionActive = mitmPort > 0,
-                inspectedAppCount = if (mitmPort > 0) inspectedUids.size else 0
+                inspectedAppCount = if (mitmPort > 0) inspectedUids.size else 0,
+                upstreamProxyActive = upstreamEnabled
             )
         }
+
+        val engineProxyHost = if (upstreamEnabled) upstreamHost else if (mitmPort > 0) "127.0.0.1" else null
+        val engineProxyPort = if (upstreamEnabled) upstreamPort else mitmPort
+        val engineProxyUser = if (upstreamEnabled) upstreamUser else null
+        val engineProxyPass = if (upstreamEnabled) upstreamPass else null
 
         workerThread = Thread({
             var exitCode = 0
             try {
-                exitCode = zdtunEngine.run(pfd.fd, VPN_MTU, mitmPort, flowTracker)
+                exitCode = zdtunEngine.run(
+                    tunFd = pfd.fd,
+                    mtu = VPN_MTU,
+                    proxyHost = engineProxyHost,
+                    proxyPort = engineProxyPort,
+                    isUpstreamProxy = upstreamEnabled,
+                    proxyUser = engineProxyUser,
+                    proxyPass = engineProxyPass,
+                    callbacks = flowTracker
+                )
             } catch (t: Throwable) {
                 Log.e(TAG, "VPN engine loop crashed", t)
                 exitCode = -99
@@ -217,7 +255,8 @@ class GateWatchVpnService : VpnService() {
     private fun buildNotification(
         context: Context,
         inspectedAppCount: Int,
-        tlsInspectionActive: Boolean
+        tlsInspectionActive: Boolean,
+        upstreamProxyActive: Boolean
     ): Notification {
         val openIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -239,10 +278,13 @@ class GateWatchVpnService : VpnService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val text = if (tlsInspectionActive && inspectedAppCount > 0) {
-            context.getString(R.string.notif_text_tls_inspect_multi, inspectedAppCount)
-        } else {
-            context.getString(R.string.notif_text_all_apps)
+        val text = when {
+            upstreamProxyActive ->
+                context.getString(R.string.notif_text_upstream_active)
+            tlsInspectionActive && inspectedAppCount > 0 ->
+                context.getString(R.string.notif_text_tls_inspect_multi, inspectedAppCount)
+            else ->
+                context.getString(R.string.notif_text_all_apps)
         }
 
         return NotificationCompat.Builder(context, CHANNEL_ID)

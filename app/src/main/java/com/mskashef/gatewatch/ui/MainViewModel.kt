@@ -8,6 +8,7 @@ import com.mskashef.gatewatch.GateWatchApp
 import com.mskashef.gatewatch.core.AppLanguage
 import com.mskashef.gatewatch.core.CalendarType
 import com.mskashef.gatewatch.core.Formatters
+import com.mskashef.gatewatch.data.AppDomainSummary
 import com.mskashef.gatewatch.data.AppSettings
 import com.mskashef.gatewatch.data.AppUsageSummary
 import com.mskashef.gatewatch.data.CaptureMode
@@ -16,6 +17,7 @@ import com.mskashef.gatewatch.data.DomainSource
 import com.mskashef.gatewatch.data.ExportFormat
 import com.mskashef.gatewatch.data.ExportManager
 import com.mskashef.gatewatch.data.FlowEntity
+import com.mskashef.gatewatch.data.FlowStatus
 import com.mskashef.gatewatch.data.HttpExchangeEntity
 import com.mskashef.gatewatch.data.ThemeMode
 import com.mskashef.gatewatch.data.TotalsSummary
@@ -25,17 +27,20 @@ import com.mskashef.gatewatch.vpn.InstalledAppItem
 import com.mskashef.gatewatch.vpn.VpnRuntimeState
 import com.mskashef.gatewatch.vpn.VpnStatusBus
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class ConnectionFilter {
-    ALL, TRACKERS, TCP, UDP, DNS, TLS, QUIC, HTTP
+    ALL, BLOCKED, TRACKERS, TCP, UDP, DNS, TLS, QUIC, HTTP
 }
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -75,10 +80,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _selectedHttpExchange = MutableStateFlow<HttpExchangeEntity?>(null)
     val selectedHttpExchange: StateFlow<HttpExchangeEntity?> = _selectedHttpExchange.asStateFlow()
 
+    private val _selectedAppSummary = MutableStateFlow<AppUsageSummary?>(null)
+    val selectedAppSummary: StateFlow<AppUsageSummary?> = _selectedAppSummary.asStateFlow()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val selectedAppDomains: StateFlow<List<AppDomainSummary>> = _selectedAppSummary
+        .flatMapLatest { summary ->
+            if (summary == null) flowOf(emptyList())
+            else dao.observeDomainSummariesForUid(summary.uid)
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+
     val totals: StateFlow<TotalsSummary> = dao.observeTotals().stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
-        initialValue = TotalsSummary(0, 0, 0, 0, 0)
+        initialValue = TotalsSummary(0, 0, 0, 0, 0, 0)
     )
 
     val flowCount: StateFlow<Int> = dao.observeFlowCount().stateIn(
@@ -128,6 +148,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (uidFilter != null && f.uid != uidFilter) return@filter false
             val matchesFilter = when (filter) {
                 ConnectionFilter.ALL -> true
+                ConnectionFilter.BLOCKED -> f.isBlocked || f.status == FlowStatus.BLOCKED
                 ConnectionFilter.TRACKERS -> DomainClassifier.isSuspiciousOrTracking(DomainClassifier.classify(f.domain))
                 ConnectionFilter.TCP -> f.protocol == Formatters.PROTO_TCP
                 ConnectionFilter.UDP -> f.protocol == Formatters.PROTO_UDP
@@ -179,6 +200,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _selectedHttpExchange.value = exchange
     }
 
+    fun selectAppSummary(summary: AppUsageSummary?) {
+        _selectedAppSummary.value = summary
+    }
+
     fun refreshCaState() {
         viewModelScope.launch(Dispatchers.IO) {
             _caInfo.value = caManager.getCaInfo()
@@ -215,6 +240,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleInspectionPackage(pkg: String) = settingsStore.toggleInspectionPackage(pkg)
     fun clearInspectionPackages() = settingsStore.setInspectionPackages(emptySet())
     fun setMaskSensitiveHeaders(enabled: Boolean) = settingsStore.setMaskSensitiveHeaders(enabled)
+
+    fun setFirewallEnabled(enabled: Boolean) = settingsStore.setFirewallEnabled(enabled)
+    fun setBlockTrackersEnabled(enabled: Boolean) = settingsStore.setBlockTrackersEnabled(enabled)
+    fun toggleBlockedPackage(pkg: String) = settingsStore.toggleBlockedPackage(pkg)
+    fun clearBlockedPackages() = settingsStore.setBlockedPackages(emptySet())
+    fun addBlockedDomain(domain: String) = settingsStore.addBlockedDomain(domain)
+    fun removeBlockedDomain(domain: String) = settingsStore.removeBlockedDomain(domain)
+    fun toggleBlockedDomain(domain: String): Boolean = settingsStore.toggleBlockedDomain(domain)
+    fun setUpstreamProxy(
+        enabled: Boolean,
+        host: String,
+        port: Int,
+        user: String,
+        pass: String,
+        appPackage: String?
+    ) = settingsStore.setUpstreamProxy(enabled, host, port, user, pass, appPackage)
 
     fun clearAllLogs(onDone: () -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {

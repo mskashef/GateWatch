@@ -12,6 +12,10 @@ object DomainSource {
     const val HTTP_HOST = "HTTP_HOST"
 }
 
+object FlowStatus {
+    const val BLOCKED = 99
+}
+
 @Entity(
     tableName = "connections",
     indices = [
@@ -45,5 +49,6 @@ data class FlowEntity(
     val startedAt: Long,
     val lastSeenAt: Long,
     val endedAt: Long?,
-    val isSingleAppMode: Boolean
+    val isSingleAppMode: Boolean,
+    val isBlocked: Boolean = false
 )

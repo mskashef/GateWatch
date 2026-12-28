@@ -64,8 +64,10 @@ typedef struct gw_ctx {
 
     int tun_fd;
     int stop_pipe_rd;
-    int mitm_port; // >0 only when temporary single-app TLS/HTTP inspection is active
+    int mitm_port; // >0 when local proxy mode is active (inspection proxy OR upstream SOCKS5)
+    int upstream_proxy_active; // >0 when routing all non-blocked TCP/UDP to an upstream SOCKS5
     zdtun_t *tun;
+    zdtun_conn_t *pending_close_conn; // deferred safe close after zdtun_easy_forward returns
     int64_t next_flow_id;
 } gw_ctx_t;
 
@@ -209,10 +211,14 @@ static int cb_on_connection_open(zdtun_t *tun, zdtun_conn_t *conn_info) {
     if (action == 2) {
         zdtun_conn_set_userdata(conn_info, NULL);
         free(flow);
-        return 1; // drop QUIC so inspected app falls back to TCP/443
+        return 1; // drop connection immediately (firewall block or QUIC fallback)
     }
     if (action == 1 && ctx->mitm_port > 0) {
-        zdtun_conn_proxy(conn_info);
+        if (ctx->upstream_proxy_active && tuple->ipproto == IPPROTO_UDP && dst_port_host == 53) {
+            zdtun_conn_proxy_dns_over_tcp(conn_info);
+        } else {
+            zdtun_conn_proxy(conn_info);
+        }
     }
 
     return 0;
@@ -278,7 +284,7 @@ static void cb_account_packet(
     }
     (*env)->SetByteArrayRegion(env, arr, 0, (jsize)copy_len, (const jbyte *)pkt->l7);
 
-    jboolean done = (*env)->CallBooleanMethod(
+    jint payload_action = (*env)->CallIntMethod(
         env,
         ctx->callbacks,
         ctx->mid_on_payload,
@@ -293,7 +299,11 @@ static void cb_account_packet(
     check_and_clear_exc(env, "onPayload");
     (*env)->DeleteLocalRef(env, arr);
 
-    if (!is_dns && done == JNI_TRUE) {
+    if (payload_action == 2) {
+        // Defer zdtun_conn_close() until zdtun_easy_forward() returns to avoid use-after-free
+        flow->probe_done = 1;
+        ctx->pending_close_conn = (zdtun_conn_t *)conn_info;
+    } else if (!is_dns && payload_action == 1) {
         flow->probe_done = 1;
     }
 }
@@ -371,7 +381,7 @@ static int init_method_ids(JNIEnv *env, gw_ctx_t *ctx) {
         env, cls, "onConnectionClose", "(JIIJJJJJ)V"
     );
     ctx->mid_on_payload = (*env)->GetMethodID(
-        env, cls, "onPayload", "(JIIZZ[BJ)Z"
+        env, cls, "onPayload", "(JIIZZ[BJ)I"
     );
     (*env)->DeleteLocalRef(env, cls);
 
@@ -392,7 +402,11 @@ Java_com_mskashef_gatewatch_vpn_ZdtunEngine_nativeRun(
     jobject thiz,
     jint tun_fd,
     jint mtu,
-    jint mitm_port,
+    jstring proxy_host,
+    jint proxy_port,
+    jboolean is_upstream_proxy,
+    jstring proxy_user,
+    jstring proxy_pass,
     jobject callbacks
 ) {
     if (tun_fd < 0 || tun_fd >= FD_SETSIZE || !callbacks) {
@@ -424,7 +438,8 @@ Java_com_mskashef_gatewatch_vpn_ZdtunEngine_nativeRun(
     ctx.callbacks = (*env)->NewGlobalRef(env, callbacks);
     ctx.tun_fd = tun_fd;
     ctx.stop_pipe_rd = pipe_fds[0];
-    ctx.mitm_port = mitm_port > 0 ? mitm_port : 0;
+    ctx.mitm_port = proxy_port > 0 ? proxy_port : 0;
+    ctx.upstream_proxy_active = (proxy_port > 0 && is_upstream_proxy == JNI_TRUE) ? 1 : 0;
 
     if (!ctx.callbacks || init_method_ids(env, &ctx) != 0) {
         if (ctx.callbacks) (*env)->DeleteGlobalRef(env, ctx.callbacks);
@@ -458,11 +473,35 @@ Java_com_mskashef_gatewatch_vpn_ZdtunEngine_nativeRun(
     zdtun_set_mtu(ctx.tun, mtu > 0 ? mtu : 1500);
 
     if (ctx.mitm_port > 0) {
-        zdtun_ip_t loopback_ip;
-        memset(&loopback_ip, 0, sizeof(loopback_ip));
-        loopback_ip.ip4 = htonl(INADDR_LOOPBACK);
-        zdtun_set_socks5_proxy(ctx.tun, &loopback_ip, htons((uint16_t)ctx.mitm_port), 4);
-        LOGI("Temporary single-app inspection proxy enabled on 127.0.0.1:%d", ctx.mitm_port);
+        zdtun_ip_t proxy_ip;
+        memset(&proxy_ip, 0, sizeof(proxy_ip));
+        int proxy_ipver = 4;
+        if (proxy_host != NULL) {
+            const char *host_c = (*env)->GetStringUTFChars(env, proxy_host, NULL);
+            if (host_c) {
+                int parsed_ver = zdtun_parse_ip(host_c, &proxy_ip);
+                if (parsed_ver == 4 || parsed_ver == 6) {
+                    proxy_ipver = parsed_ver;
+                } else {
+                    proxy_ip.ip4 = htonl(INADDR_LOOPBACK);
+                }
+                (*env)->ReleaseStringUTFChars(env, proxy_host, host_c);
+            }
+        } else {
+            proxy_ip.ip4 = htonl(INADDR_LOOPBACK);
+        }
+        zdtun_set_socks5_proxy(ctx.tun, &proxy_ip, htons((uint16_t)ctx.mitm_port), (uint8_t)proxy_ipver);
+
+        if (proxy_user != NULL && proxy_pass != NULL) {
+            const char *u = (*env)->GetStringUTFChars(env, proxy_user, NULL);
+            const char *p = (*env)->GetStringUTFChars(env, proxy_pass, NULL);
+            if (u && p && u[0] != '\0') {
+                zdtun_set_socks5_userpass(ctx.tun, u, p);
+            }
+            if (u) (*env)->ReleaseStringUTFChars(env, proxy_user, u);
+            if (p) (*env)->ReleaseStringUTFChars(env, proxy_pass, p);
+        }
+        LOGI("SOCKS5 proxy configured on port %d (upstream=%d)", ctx.mitm_port, ctx.upstream_proxy_active);
     }
 
     pthread_mutex_lock(&g_stop_lock);
@@ -524,7 +563,12 @@ Java_com_mskashef_gatewatch_vpn_ZdtunEngine_nativeRun(
             while (1) {
                 ssize_t n = read(ctx.tun_fd, buf, TUN_BUF_SIZE);
                 if (n > 0) {
+                    ctx.pending_close_conn = NULL;
                     zdtun_easy_forward(ctx.tun, buf, (int)n);
+                    if (ctx.pending_close_conn != NULL) {
+                        zdtun_conn_close(ctx.tun, ctx.pending_close_conn, CONN_STATUS_RESET);
+                        ctx.pending_close_conn = NULL;
+                    }
                 } else if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
                     break;
                 } else if (n < 0 && errno == EINTR) {

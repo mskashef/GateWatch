@@ -41,7 +41,19 @@ data class AppSettings(
     val retentionDays: Int,
     val tlsInspectionEnabled: Boolean,
     val inspectionPackages: Set<String>,
-    val maskSensitiveHeaders: Boolean
+    val maskSensitiveHeaders: Boolean,
+    // Firewall (local, no root)
+    val firewallEnabled: Boolean,
+    val blockTrackersEnabled: Boolean,
+    val blockedPackages: Set<String>,
+    val blockedDomains: Set<String>,
+    // Optional upstream SOCKS5 proxy chaining (e.g. v2rayNG / NekoBox / Clash)
+    val upstreamProxyEnabled: Boolean,
+    val upstreamProxyHost: String,
+    val upstreamProxyPort: Int,
+    val upstreamProxyUser: String,
+    val upstreamProxyPass: String,
+    val upstreamProxyAppPackage: String?
 )
 
 class AppSettingsStore(context: Context) {
@@ -76,7 +88,20 @@ class AppSettingsStore(context: Context) {
             retentionDays = prefs.getInt(KEY_RETENTION_DAYS, 14).coerceIn(1, 365),
             tlsInspectionEnabled = prefs.getBoolean(KEY_TLS_INSPECTION, false),
             inspectionPackages = inspectionPackages,
-            maskSensitiveHeaders = prefs.getBoolean(KEY_MASK_HEADERS, true)
+            maskSensitiveHeaders = prefs.getBoolean(KEY_MASK_HEADERS, true),
+            firewallEnabled = prefs.getBoolean(KEY_FIREWALL_ENABLED, true),
+            blockTrackersEnabled = prefs.getBoolean(KEY_BLOCK_TRACKERS, false),
+            blockedPackages = prefs.getStringSet(KEY_BLOCKED_PACKAGES, emptySet())?.toSet() ?: emptySet(),
+            blockedDomains = prefs.getStringSet(KEY_BLOCKED_DOMAINS, emptySet())
+                ?.map { it.trim().lowercase() }
+                ?.filter { it.isNotEmpty() }
+                ?.toSet() ?: emptySet(),
+            upstreamProxyEnabled = prefs.getBoolean(KEY_UPSTREAM_ENABLED, false),
+            upstreamProxyHost = prefs.getString(KEY_UPSTREAM_HOST, "127.0.0.1") ?: "127.0.0.1",
+            upstreamProxyPort = prefs.getInt(KEY_UPSTREAM_PORT, 10808).coerceIn(1, 65535),
+            upstreamProxyUser = prefs.getString(KEY_UPSTREAM_USER, "") ?: "",
+            upstreamProxyPass = prefs.getString(KEY_UPSTREAM_PASS, "") ?: "",
+            upstreamProxyAppPackage = prefs.getString(KEY_UPSTREAM_APP_PKG, null)?.ifBlank { null }
         )
     }
 
@@ -134,6 +159,68 @@ class AppSettingsStore(context: Context) {
         putBoolean(KEY_MASK_HEADERS, enabled)
     }
 
+    fun setFirewallEnabled(enabled: Boolean) = update {
+        putBoolean(KEY_FIREWALL_ENABLED, enabled)
+    }
+
+    fun setBlockTrackersEnabled(enabled: Boolean) = update {
+        putBoolean(KEY_BLOCK_TRACKERS, enabled)
+    }
+
+    fun toggleBlockedPackage(pkg: String) {
+        val current = _settings.value.blockedPackages.toMutableSet()
+        if (!current.add(pkg)) current.remove(pkg)
+        update { putStringSet(KEY_BLOCKED_PACKAGES, current) }
+    }
+
+    fun setBlockedPackages(packages: Set<String>) = update {
+        putStringSet(KEY_BLOCKED_PACKAGES, packages.toSet())
+    }
+
+    fun addBlockedDomain(domain: String) {
+        val normalized = normalizeDomain(domain) ?: return
+        val current = _settings.value.blockedDomains.toMutableSet()
+        current.add(normalized)
+        update { putStringSet(KEY_BLOCKED_DOMAINS, current) }
+    }
+
+    fun removeBlockedDomain(domain: String) {
+        val normalized = domain.trim().lowercase()
+        val current = _settings.value.blockedDomains.toMutableSet()
+        current.remove(normalized)
+        update { putStringSet(KEY_BLOCKED_DOMAINS, current) }
+    }
+
+    fun toggleBlockedDomain(domain: String): Boolean {
+        val normalized = normalizeDomain(domain) ?: return false
+        val current = _settings.value.blockedDomains.toMutableSet()
+        val added = current.add(normalized)
+        if (!added) current.remove(normalized)
+        update { putStringSet(KEY_BLOCKED_DOMAINS, current) }
+        return added
+    }
+
+    fun setUpstreamProxy(
+        enabled: Boolean,
+        host: String,
+        port: Int,
+        user: String,
+        pass: String,
+        appPackage: String?
+    ) = update {
+        putBoolean(KEY_UPSTREAM_ENABLED, enabled)
+        putString(KEY_UPSTREAM_HOST, host.trim().ifEmpty { "127.0.0.1" })
+        putInt(KEY_UPSTREAM_PORT, port.coerceIn(1, 65535))
+        putString(KEY_UPSTREAM_USER, user.trim())
+        putString(KEY_UPSTREAM_PASS, pass)
+        putString(KEY_UPSTREAM_APP_PKG, appPackage?.ifBlank { null })
+    }
+
+    private fun normalizeDomain(raw: String): String? {
+        val clean = raw.trim().lowercase().removePrefix("*.").trimEnd('.')
+        return clean.takeIf { it.isNotEmpty() && !it.contains(' ') }
+    }
+
     companion object {
         private const val PREFS_NAME = "gatewatch_settings"
         private const val KEY_LANGUAGE = "language"
@@ -147,5 +234,15 @@ class AppSettingsStore(context: Context) {
         private const val KEY_TLS_INSPECTION = "tls_inspection_enabled"
         private const val KEY_INSPECTION_PACKAGES = "inspection_packages"
         private const val KEY_MASK_HEADERS = "mask_sensitive_headers"
+        private const val KEY_FIREWALL_ENABLED = "firewall_enabled"
+        private const val KEY_BLOCK_TRACKERS = "block_trackers_enabled"
+        private const val KEY_BLOCKED_PACKAGES = "blocked_packages"
+        private const val KEY_BLOCKED_DOMAINS = "blocked_domains"
+        private const val KEY_UPSTREAM_ENABLED = "upstream_proxy_enabled"
+        private const val KEY_UPSTREAM_HOST = "upstream_proxy_host"
+        private const val KEY_UPSTREAM_PORT = "upstream_proxy_port"
+        private const val KEY_UPSTREAM_USER = "upstream_proxy_user"
+        private const val KEY_UPSTREAM_PASS = "upstream_proxy_pass"
+        private const val KEY_UPSTREAM_APP_PKG = "upstream_proxy_app_pkg"
     }
 }

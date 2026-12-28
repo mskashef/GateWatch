@@ -14,12 +14,6 @@ interface NativeTunnelCallbacks {
         startedAtMs: Long
     ): Int
 
-    companion object {
-        const val ACTION_NORMAL = 0
-        const val ACTION_INSPECT_PROXY = 1
-        const val ACTION_DROP_QUIC = 2
-    }
-
     fun onConnectionUpdate(
         flowId: Long,
         status: Int,
@@ -42,7 +36,7 @@ interface NativeTunnelCallbacks {
     )
 
     /**
-     * @return true if non-DNS domain probing for this flow can stop.
+     * @return PAYLOAD_CONTINUE (0), PAYLOAD_DONE (1), or PAYLOAD_BLOCK (2) to close the flow.
      */
     fun onPayload(
         flowId: Long,
@@ -52,10 +46,30 @@ interface NativeTunnelCallbacks {
         isDns: Boolean,
         payload: ByteArray,
         timestampMs: Long
-    ): Boolean
+    ): Int
+
+    companion object {
+        const val ACTION_NORMAL = 0
+        const val ACTION_INSPECT_PROXY = 1
+        const val ACTION_DROP = 2
+
+        const val PAYLOAD_CONTINUE = 0
+        const val PAYLOAD_DONE = 1
+        const val PAYLOAD_BLOCK = 2
+    }
 }
 
 interface TunnelEngine {
-    fun run(tunFd: Int, mtu: Int, mitmPort: Int = 0, callbacks: NativeTunnelCallbacks): Int
+    fun run(
+        tunFd: Int,
+        mtu: Int,
+        proxyHost: String? = null,
+        proxyPort: Int = 0,
+        isUpstreamProxy: Boolean = false,
+        proxyUser: String? = null,
+        proxyPass: String? = null,
+        callbacks: NativeTunnelCallbacks
+    ): Int
+
     fun stop()
 }

@@ -61,6 +61,7 @@ object Formatters {
         7 -> "RESET"
         8 -> "UNREACHABLE"
         9 -> "SOCKS5_ERROR"
+        99 -> "BLOCKED"
         else -> "UNKNOWN"
     }
 }

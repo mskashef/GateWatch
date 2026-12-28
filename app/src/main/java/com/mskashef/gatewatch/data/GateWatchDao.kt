@@ -12,14 +12,25 @@ data class AppUsageSummary(
     val packageName: String?,
     val appName: String,
     val connectionCount: Int,
+    val blockedCount: Int,
     val totalTxBytes: Long,
     val totalRxBytes: Long,
     val lastSeenAt: Long,
     val uniqueDomains: Int
 )
 
+data class AppDomainSummary(
+    val domain: String,
+    val connectionCount: Int,
+    val blockedCount: Int,
+    val totalTxBytes: Long,
+    val totalRxBytes: Long,
+    val lastSeenAt: Long
+)
+
 data class TotalsSummary(
     val connectionCount: Int,
+    val blockedCount: Int,
     val totalTxBytes: Long,
     val totalRxBytes: Long,
     val uniqueApps: Int,
@@ -50,6 +61,7 @@ interface GateWatchDao {
         """
         SELECT uid, packageName, appName,
                COUNT(*) AS connectionCount,
+               COALESCE(SUM(CASE WHEN isBlocked = 1 THEN 1 ELSE 0 END), 0) AS blockedCount,
                COALESCE(SUM(txBytes), 0) AS totalTxBytes,
                COALESCE(SUM(rxBytes), 0) AS totalRxBytes,
                MAX(lastSeenAt) AS lastSeenAt,
@@ -63,7 +75,25 @@ interface GateWatchDao {
 
     @Query(
         """
+        SELECT domain,
+               COUNT(*) AS connectionCount,
+               COALESCE(SUM(CASE WHEN isBlocked = 1 THEN 1 ELSE 0 END), 0) AS blockedCount,
+               COALESCE(SUM(txBytes), 0) AS totalTxBytes,
+               COALESCE(SUM(rxBytes), 0) AS totalRxBytes,
+               MAX(lastSeenAt) AS lastSeenAt
+        FROM connections
+        WHERE uid = :uid AND domain IS NOT NULL
+        GROUP BY domain
+        ORDER BY (totalTxBytes + totalRxBytes) DESC, connectionCount DESC
+        LIMIT 100
+        """
+    )
+    fun observeDomainSummariesForUid(uid: Int): Flow<List<AppDomainSummary>>
+
+    @Query(
+        """
         SELECT COUNT(*) AS connectionCount,
+               COALESCE(SUM(CASE WHEN isBlocked = 1 THEN 1 ELSE 0 END), 0) AS blockedCount,
                COALESCE(SUM(txBytes), 0) AS totalTxBytes,
                COALESCE(SUM(rxBytes), 0) AS totalRxBytes,
                COUNT(DISTINCT uid) AS uniqueApps,

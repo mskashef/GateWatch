@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -18,16 +20,23 @@ import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DataObject
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.FilterAlt
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Http
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PrivacyTip
-import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Router
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.mskashef.gatewatch.BuildConfig
 import com.mskashef.gatewatch.R
@@ -47,6 +57,7 @@ import com.mskashef.gatewatch.core.CalendarType
 import com.mskashef.gatewatch.data.AppSettings
 import com.mskashef.gatewatch.data.ExportFormat
 import com.mskashef.gatewatch.data.ThemeMode
+import com.mskashef.gatewatch.inspect.CaInfo
 import com.mskashef.gatewatch.ui.components.SectionCard
 import com.mskashef.gatewatch.ui.components.SectionRowDivider
 import com.mskashef.gatewatch.ui.components.SettingActionRow
@@ -59,12 +70,21 @@ fun SettingsScreen(
     flowCount: Int,
     dnsCount: Int,
     httpCount: Int,
+    caInfo: CaInfo,
+    isCaInstalled: Boolean,
     onLanguageChange: (AppLanguage) -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
     onCalendarChange: (CalendarType) -> Unit,
     onRetentionChange: (Int) -> Unit,
     onMaskSensitiveHeadersChange: (Boolean) -> Unit,
+    onSaveUpstreamProxy: (Boolean, String, Int, String, String, String?) -> Unit,
+    onOpenProxyAppPicker: () -> Unit,
+    onToggleTlsInspection: (Boolean) -> Unit,
+    onOpenInspectAppsPicker: () -> Unit,
+    onExportCa: () -> Unit,
+    onOpenSecuritySettings: () -> Unit,
+    onOpenHttpInspector: () -> Unit,
     onClearLogs: () -> Unit,
     onExport: (ExportFormat) -> Unit
 ) {
@@ -72,6 +92,7 @@ fun SettingsScreen(
     var showThemeDialog by remember { mutableStateOf(false) }
     var showCalendarDialog by remember { mutableStateOf(false) }
     var showRetentionDialog by remember { mutableStateOf(false) }
+    var showProxyDialog by remember { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
 
     Column(
@@ -130,7 +151,84 @@ fun SettingsScreen(
             )
         }
 
-        // Capture & storage
+        // Upstream SOCKS5 proxy chaining (e.g. v2rayNG / NekoBox / Clash)
+        SectionCard(title = stringResource(R.string.proxy_section_title)) {
+            SettingActionRow(
+                icon = Icons.Rounded.Router,
+                badgeColor = if (settings.upstreamProxyEnabled) Color(0xFF00897B) else Color(0xFF546E7A),
+                title = stringResource(R.string.proxy_config_title),
+                subtitle = if (settings.upstreamProxyEnabled) {
+                    "SOCKS5 ${settings.upstreamProxyHost}:${settings.upstreamProxyPort}"
+                } else {
+                    stringResource(R.string.proxy_config_desc)
+                },
+                trailingText = if (settings.upstreamProxyEnabled) "ON" else "OFF",
+                showChevron = true,
+                onClick = { showProxyDialog = true }
+            )
+            SectionRowDivider()
+            SettingActionRow(
+                icon = Icons.Rounded.FilterAlt,
+                badgeColor = Color(0xFF3949AB),
+                title = stringResource(R.string.proxy_exclude_app_title),
+                subtitle = settings.upstreamProxyAppPackage ?: stringResource(R.string.proxy_exclude_app_desc),
+                showChevron = true,
+                onClick = onOpenProxyAppPicker
+            )
+        }
+
+        // Advanced / Dev: Optional HTTPS inspection (kept tucked here & off by default)
+        SectionCard(title = stringResource(R.string.tls_section_advanced)) {
+            SettingSwitchRow(
+                icon = Icons.Rounded.LockOpen,
+                badgeColor = Color(0xFFE65100),
+                title = stringResource(R.string.tls_toggle_title),
+                subtitle = stringResource(R.string.tls_toggle_desc_adv),
+                checked = settings.tlsInspectionEnabled,
+                onCheckedChange = onToggleTlsInspection
+            )
+            SectionRowDivider()
+            SettingActionRow(
+                icon = Icons.Rounded.Http,
+                badgeColor = Color(0xFF1E88E5),
+                title = stringResource(R.string.tls_open_http_logs),
+                trailingText = httpCount.toString(),
+                showChevron = true,
+                onClick = onOpenHttpInspector
+            )
+            if (settings.tlsInspectionEnabled) {
+                SectionRowDivider()
+                SettingActionRow(
+                    icon = Icons.Rounded.FilterAlt,
+                    badgeColor = Color(0xFF8E24AA),
+                    title = stringResource(R.string.tls_selected_apps_title, settings.inspectionPackages.size),
+                    showChevron = true,
+                    onClick = onOpenInspectAppsPicker
+                )
+                SectionRowDivider()
+                SettingActionRow(
+                    icon = Icons.Rounded.UploadFile,
+                    badgeColor = Color(0xFF00897B),
+                    title = stringResource(R.string.tls_export_ca),
+                    subtitle = stringResource(
+                        if (isCaInstalled) R.string.tls_ca_installed else R.string.tls_ca_not_installed
+                    ),
+                    showChevron = true,
+                    onClick = onExportCa
+                )
+                SectionRowDivider()
+                SettingActionRow(
+                    icon = Icons.Rounded.Security,
+                    badgeColor = Color(0xFF546E7A),
+                    title = stringResource(R.string.tls_open_settings),
+                    subtitle = if (caInfo.exists) caInfo.sha256Fingerprint.take(20) + "…" else null,
+                    showChevron = true,
+                    onClick = onOpenSecuritySettings
+                )
+            }
+        }
+
+        // Storage & privacy
         SectionCard(title = stringResource(R.string.settings_section_capture)) {
             SettingActionRow(
                 icon = Icons.Rounded.History,
@@ -214,6 +312,17 @@ fun SettingsScreen(
         Spacer(modifier = Modifier.height(6.dp))
     }
 
+    if (showProxyDialog) {
+        UpstreamProxyDialog(
+            settings = settings,
+            onSave = { enabled, host, port, user, pass ->
+                onSaveUpstreamProxy(enabled, host, port, user, pass, settings.upstreamProxyAppPackage)
+                showProxyDialog = false
+            },
+            onDismiss = { showProxyDialog = false }
+        )
+    }
+
     if (showLanguageDialog) {
         OptionPickerDialog(
             title = stringResource(R.string.settings_language),
@@ -294,6 +403,89 @@ fun SettingsScreen(
             }
         )
     }
+}
+
+@Composable
+private fun UpstreamProxyDialog(
+    settings: AppSettings,
+    onSave: (Boolean, String, Int, String, String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var enabled by remember { mutableStateOf(settings.upstreamProxyEnabled) }
+    var host by remember { mutableStateOf(settings.upstreamProxyHost) }
+    var port by remember { mutableStateOf(settings.upstreamProxyPort.toString()) }
+    var user by remember { mutableStateOf(settings.upstreamProxyUser) }
+    var pass by remember { mutableStateOf(settings.upstreamProxyPass) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.proxy_config_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(stringResource(R.string.proxy_enable_label))
+                    Switch(checked = enabled, onCheckedChange = { enabled = it })
+                }
+                OutlinedTextField(
+                    value = host,
+                    onValueChange = { host = it },
+                    label = { Text("Host (IP)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = port,
+                    onValueChange = { port = it.filter { ch -> ch.isDigit() } },
+                    label = { Text("Port (e.g. 10808)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = user,
+                    onValueChange = { user = it },
+                    label = { Text("Username (optional)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = pass,
+                    onValueChange = { pass = it },
+                    label = { Text("Password (optional)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    text = stringResource(R.string.proxy_restart_hint),
+                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val p = port.toIntOrNull()?.coerceIn(1, 65535) ?: 10808
+                    onSave(enabled, host.ifBlank { "127.0.0.1" }, p, user, pass)
+                }
+            ) {
+                Text(stringResource(R.string.action_done))
+            }
+        }
+    )
 }
 
 private fun themeLabelRes(mode: ThemeMode): Int = when (mode) {

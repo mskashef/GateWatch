@@ -6,6 +6,7 @@
     <string name="nav_home">نمای کلی</string>
     <string name="nav_connections">اتصالات</string>
     <string name="nav_http">HTTP</string>
+    <string name="nav_firewall">فایروال</string>
     <string name="nav_apps">برنامه‌ها</string>
     <string name="nav_settings">تنظیمات</string>
 
@@ -17,6 +18,7 @@
     <string name="notif_text_single_app">پایش متادیتا فقط برای %1$s</string>
     <string name="notif_text_tls_inspect">بازرسی HTTPS فعال برای %1$s</string>
     <string name="notif_text_tls_inspect_multi">پایش همهٔ اپ‌ها · بازرسی %1$d برنامهٔ انتخاب‌شده</string>
+    <string name="notif_text_upstream_active">پایش همهٔ اپ‌ها از طریق پراکسی SOCKS5 بالادست</string>
 
     <!-- Actions -->
     <string name="action_start">شروع پایش</string>
@@ -50,6 +52,54 @@
     <string name="home_stat_domains">دامنه‌ها</string>
     <string name="home_stat_active">فعال</string>
     <string name="home_stat_apps">برنامه‌ها</string>
+    <string name="home_stat_blocked">مسدودشده</string>
+    <string name="home_status_upstream">پایش همهٔ اپ‌ها از طریق SOCKS5 %1$s:%2$d</string>
+    <string name="home_features_title">محافظت و مسیریابی</string>
+    <string name="home_fw_summary">%1$d برنامهٔ مسدود · %2$d دامنهٔ مسدود</string>
+    <string name="home_privacy_note_v4">کاملاً محلی · بدون نیاز به روت. پایش متادیتا (DNS، TLS SNI، QUIC SNI، ردیاب‌ها) و فایروال مستقیماً با VpnService اندروید انجام می‌شود.</string>
+    <string name="filter_blocked">مسدودشده</string>
+
+    <!-- Firewall -->
+    <string name="fw_blocked_total">%1$d مورد مسدودشده (%2$d در این نشست)</string>
+    <string name="fw_instant_note">تغییر قوانین فایروال فوراً و بدون ریستارت VPN اعمال می‌شود.</string>
+    <string name="fw_section_rules">قوانین فایروال</string>
+    <string name="fw_enable_title">فعال‌سازی فایروال محلی</string>
+    <string name="fw_enable_desc">اتصال برنامه‌ها و دامنه‌های مسدود را قبل از خروج از گوشی قطع می‌کند</string>
+    <string name="fw_block_trackers_title">مسدودسازی ردیاب‌ها، تبلیغات و تله‌متری</string>
+    <string name="fw_block_trackers_desc">مسدودسازی خودکار و آفلاین دامنه‌های ADS، TRACKER و TELEMETRY</string>
+    <string name="fw_trackers_on">ردیاب‌ها مسدودند</string>
+    <string name="fw_section_apps">برنامه‌های مسدودشده</string>
+    <string name="fw_blocked_apps_title">برنامه‌های مسدود (%1$d)</string>
+    <string name="fw_blocked_apps_desc">برای قطع یا وصل اینترنت هر برنامه بزن</string>
+    <string name="fw_section_domains">دامنه‌های مسدودشده</string>
+    <string name="fw_domain_hint">مثلاً doubleclick.net</string>
+    <string name="fw_domains_empty">هنوز دامنهٔ دلخواهی مسدود نکرده‌ای. زیردامنه‌ها هم خودکار مسدود می‌شوند.</string>
+    <string name="fw_quick_actions">عملیات فایروال</string>
+    <string name="fw_block_app">مسدودکردن این برنامه</string>
+    <string name="fw_unblock_app">آزادکردن این برنامه</string>
+    <string name="fw_block_domain">مسدودکردن این دامنه</string>
+    <string name="fw_unblock_domain">آزادکردن این دامنه</string>
+
+    <!-- App Analytics -->
+    <string name="app_detail_block_title">مسدودکردن اینترنت این برنامه</string>
+    <string name="app_detail_block_desc">تمام اتصال‌های جدید این برنامه هنگام فعال‌بودن پایش قطع می‌شود</string>
+    <string name="app_detail_view_connections">مشاهدهٔ همهٔ اتصالات این برنامه</string>
+    <string name="app_detail_top_domains">پرمصرف‌ترین دامنه‌ها</string>
+
+    <!-- Upstream SOCKS5 -->
+    <string name="proxy_section_title">پراکسی SOCKS5 بالادست</string>
+    <string name="proxy_config_title">زنجیره‌سازی SOCKS5</string>
+    <string name="proxy_config_desc">عبور ترافیک از پراکسی محلی (مثل v2rayNG / NekoBox / Clash)</string>
+    <string name="proxy_off_summary">غیرفعال (مسیریابی مستقیم)</string>
+    <string name="proxy_enable_label">فعال‌سازی SOCKS5 بالادست</string>
+    <string name="proxy_exclude_app_title">خارج‌کردن اپ پراکسی (جلوگیری از حلقه)</string>
+    <string name="proxy_exclude_app_desc">اپ ارائه‌دهندهٔ پورت SOCKS5 محلی را انتخاب کن</string>
+    <string name="proxy_restart_hint">برای اعمال تغییر پراکسی بالادست، پایش را متوقف و دوباره روشن کن.</string>
+
+    <!-- Advanced TLS -->
+    <string name="tls_section_advanced">پیشرفته / توسعه‌دهنده</string>
+    <string name="tls_toggle_desc_adv">بازرسی اختیاری با CA محلی برای اپ‌های debug (هنگام فعال‌بودن SOCKS5 بالادست خاموش است)</string>
+    <string name="tls_open_http_logs">گزارش‌های بازرسی HTTP</string>
     <string name="home_session_title">نشست فعلی</string>
     <string name="home_stored_title">آمار ذخیره‌شده</string>
     <string name="home_privacy_note">در فاز ۱ هیچ رمزگشایی HTTPS انجام نمی‌شود؛ نام دامنه‌ها فقط از DNS، TLS SNI و هدر Host استخراج می‌شود.</string>

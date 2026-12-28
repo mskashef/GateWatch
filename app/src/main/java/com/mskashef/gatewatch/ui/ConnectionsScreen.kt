@@ -136,6 +136,7 @@ fun ConnectionsScreen(
                     ConnectionFilter.entries.forEach { filter ->
                         val label = when (filter) {
                             ConnectionFilter.ALL -> stringResource(R.string.filter_all)
+                            ConnectionFilter.BLOCKED -> stringResource(R.string.filter_blocked)
                             ConnectionFilter.TRACKERS -> stringResource(R.string.filter_trackers)
                             ConnectionFilter.TCP -> "TCP"
                             ConnectionFilter.UDP -> "UDP"
@@ -417,7 +418,13 @@ private fun ConnectionRow(
                     if (category != DomainCategory.GENERAL) {
                         CategoryPill(category)
                     }
-                    if (flow.endedAt == null) {
+                    if (flow.isBlocked) {
+                        MiniPill(
+                            text = "BLOCKED",
+                            containerColor = Color(0xFFD32F2F).copy(alpha = 0.16f),
+                            contentColor = Color(0xFFC62828)
+                        )
+                    } else if (flow.endedAt == null) {
                         MiniPill(
                             text = stringResource(R.string.active_now),
                             containerColor = Color(0xFF43A047).copy(alpha = 0.16f),

@@ -6,6 +6,7 @@
     <string name="nav_home">Overview</string>
     <string name="nav_connections">Connections</string>
     <string name="nav_http">HTTP</string>
+    <string name="nav_firewall">Firewall</string>
     <string name="nav_apps">Apps</string>
     <string name="nav_settings">Settings</string>
 
@@ -17,6 +18,7 @@
     <string name="notif_text_single_app">Filtering metadata only for %1$s</string>
     <string name="notif_text_tls_inspect">HTTPS inspection active for %1$s</string>
     <string name="notif_text_tls_inspect_multi">Monitoring all apps · Inspecting %1$d selected app(s)</string>
+    <string name="notif_text_upstream_active">Monitoring all apps via upstream SOCKS5 proxy</string>
 
     <!-- Actions -->
     <string name="action_start">Start monitoring</string>
@@ -50,6 +52,54 @@
     <string name="home_stat_domains">Domains</string>
     <string name="home_stat_active">Active</string>
     <string name="home_stat_apps">Apps</string>
+    <string name="home_stat_blocked">Blocked</string>
+    <string name="home_status_upstream">Monitoring all apps via SOCKS5 %1$s:%2$d</string>
+    <string name="home_features_title">Protection &amp; routing</string>
+    <string name="home_fw_summary">%1$d blocked app(s) · %2$d blocked domain(s)</string>
+    <string name="home_privacy_note_v4">100% local · No root required. Metadata (DNS, TLS SNI, QUIC SNI, trackers) and firewall rules work directly inside Android VpnService.</string>
+    <string name="filter_blocked">Blocked</string>
+
+    <!-- Firewall -->
+    <string name="fw_blocked_total">%1$d total blocked (%2$d this session)</string>
+    <string name="fw_instant_note">Rule changes apply immediately without restarting VPN.</string>
+    <string name="fw_section_rules">Firewall rules</string>
+    <string name="fw_enable_title">Enable local firewall</string>
+    <string name="fw_enable_desc">Drops blocked apps and domains before traffic leaves your device</string>
+    <string name="fw_block_trackers_title">Block trackers, ads &amp; telemetry</string>
+    <string name="fw_block_trackers_desc">Automatically blocks known ADS, TRACKER, and TELEMETRY domains offline</string>
+    <string name="fw_trackers_on">Trackers blocked</string>
+    <string name="fw_section_apps">Blocked apps</string>
+    <string name="fw_blocked_apps_title">Blocked apps (%1$d)</string>
+    <string name="fw_blocked_apps_desc">Tap to block or allow internet access per app</string>
+    <string name="fw_section_domains">Blocked domains</string>
+    <string name="fw_domain_hint">e.g. doubleclick.net</string>
+    <string name="fw_domains_empty">No custom blocked domains yet. Subdomains are blocked automatically.</string>
+    <string name="fw_quick_actions">Firewall actions</string>
+    <string name="fw_block_app">Block this app</string>
+    <string name="fw_unblock_app">Unblock this app</string>
+    <string name="fw_block_domain">Block this domain</string>
+    <string name="fw_unblock_domain">Unblock this domain</string>
+
+    <!-- App Analytics -->
+    <string name="app_detail_block_title">Block internet access</string>
+    <string name="app_detail_block_desc">Drops all new connections from this app while monitoring is active</string>
+    <string name="app_detail_view_connections">View all connections for this app</string>
+    <string name="app_detail_top_domains">Top contacted domains</string>
+
+    <!-- Upstream SOCKS5 -->
+    <string name="proxy_section_title">Upstream SOCKS5 proxy</string>
+    <string name="proxy_config_title">SOCKS5 chaining</string>
+    <string name="proxy_config_desc">Forward traffic via a local proxy (e.g. v2rayNG / NekoBox / Clash)</string>
+    <string name="proxy_off_summary">Disabled (direct routing)</string>
+    <string name="proxy_enable_label">Enable upstream SOCKS5</string>
+    <string name="proxy_exclude_app_title">Exclude proxy app (avoid loop)</string>
+    <string name="proxy_exclude_app_desc">Select the app providing the local SOCKS5 port</string>
+    <string name="proxy_restart_hint">Stop and restart monitoring to apply upstream proxy changes.</string>
+
+    <!-- Advanced TLS -->
+    <string name="tls_section_advanced">Advanced / Developer</string>
+    <string name="tls_toggle_desc_adv">Opt-in local CA inspection for debug/user-CA apps (disabled while upstream SOCKS5 is active)</string>
+    <string name="tls_open_http_logs">HTTP inspector logs</string>
     <string name="home_session_title">Current session</string>
     <string name="home_stored_title">Stored history</string>
     <string name="home_privacy_note">No HTTPS decryption is performed in Phase 1. Domains are extracted passively from DNS, TLS SNI, and HTTP Host headers.</string>
