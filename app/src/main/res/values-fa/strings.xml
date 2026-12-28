@@ -125,6 +125,17 @@
     <string name="dns_empty">هنوز درخواست DNS ثبت نشده است.</string>
     <string name="connections_new_count">%1$d مورد جدید</string>
     <string name="connections_auto_scroll">زنده</string>
+    <string name="connections_grouped">گروه‌بندی</string>
+    <string name="connections_time_all">همهٔ زمان‌ها</string>
+    <string name="connections_time_5m">۵ دقیقه</string>
+    <string name="connections_time_1h">۱ ساعت</string>
+    <string name="connections_time_today">امروز</string>
+    <string name="connections_section_recent">۵ دقیقهٔ اخیر</string>
+    <string name="connections_section_today">امروز</string>
+    <string name="connections_section_yesterday">دیروز</string>
+    <string name="connections_summary_raw">%1$d اتصال · %2$d مسدود · %3$s</string>
+    <string name="connections_summary_grouped">%1$d اتصال (%2$d گروه) · %3$d مسدود · %4$s</string>
+    <string name="connections_group_show_more">نمایش %1$d مورد دیگر</string>
     <string name="detail_domain_category">دسته‌بندی مقصد</string>
     <string name="picker_multi_title">برنامه‌های بازرسی (%1$d انتخاب‌شده)</string>
     <string name="tls_toggle_desc_multi">سایر برنامه‌ها بدون بازرسی و با ثبت متادیتای کامل به کار خود ادامه می‌دهند.</string>

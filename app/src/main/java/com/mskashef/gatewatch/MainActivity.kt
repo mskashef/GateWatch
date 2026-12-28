@@ -156,6 +156,7 @@ private fun GateWatchRoot(
     val appSummaries by viewModel.appSummaries.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
     val protocolFilter by viewModel.protocolFilter.collectAsState()
+    val timeRangeFilter by viewModel.timeRangeFilter.collectAsState()
     val appFilterLabel by viewModel.appFilterLabel.collectAsState()
     val installedApps by viewModel.installedApps.collectAsState()
     val isLoadingApps by viewModel.isLoadingApps.collectAsState()
@@ -445,6 +446,7 @@ private fun GateWatchRoot(
                     dnsEvents = dnsEvents,
                     searchQuery = searchQuery,
                     protocolFilter = protocolFilter,
+                    timeRangeFilter = timeRangeFilter,
                     appFilterLabel = appFilterLabel,
                     settings = settings,
                     uidResolver = viewModel.uidResolver,
@@ -452,8 +454,10 @@ private fun GateWatchRoot(
                     dnsListState = dnsListState,
                     onSearchChange = viewModel::setSearchQuery,
                     onFilterChange = viewModel::setProtocolFilter,
+                    onTimeRangeChange = viewModel::setTimeRangeFilter,
                     onClearAppFilter = { viewModel.filterByApp(null, null) },
                     onToggleAutoScroll = viewModel::setAutoScrollConnections,
+                    onToggleGrouping = viewModel::setGroupConnections,
                     onSelectFlow = viewModel::selectFlow
                 )
 

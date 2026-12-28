@@ -55,7 +55,8 @@ data class AppSettings(
     val upstreamProxyUser: String,
     val upstreamProxyPass: String,
     val upstreamProxyAppPackage: String?,
-    val autoScrollConnections: Boolean
+    val autoScrollConnections: Boolean,
+    val groupConnections: Boolean
 )
 
 class AppSettingsStore(context: Context) {
@@ -112,7 +113,8 @@ class AppSettingsStore(context: Context) {
             upstreamProxyUser = prefs.getString(KEY_UPSTREAM_USER, "") ?: "",
             upstreamProxyPass = prefs.getString(KEY_UPSTREAM_PASS, "") ?: "",
             upstreamProxyAppPackage = prefs.getString(KEY_UPSTREAM_APP_PKG, null)?.ifBlank { null },
-            autoScrollConnections = prefs.getBoolean(KEY_AUTO_SCROLL_CONNECTIONS, false)
+            autoScrollConnections = prefs.getBoolean(KEY_AUTO_SCROLL_CONNECTIONS, false),
+            groupConnections = prefs.getBoolean(KEY_GROUP_CONNECTIONS, true)
         )
     }
 
@@ -249,6 +251,10 @@ class AppSettingsStore(context: Context) {
         putBoolean(KEY_AUTO_SCROLL_CONNECTIONS, enabled)
     }
 
+    fun setGroupConnections(enabled: Boolean) = update {
+        putBoolean(KEY_GROUP_CONNECTIONS, enabled)
+    }
+
     private fun normalizeDomain(raw: String): String? {
         val clean = raw.trim().lowercase().removePrefix("*.").trimEnd('.')
         return clean.takeIf { it.isNotEmpty() && !it.contains(' ') }
@@ -280,5 +286,6 @@ class AppSettingsStore(context: Context) {
         private const val KEY_UPSTREAM_PASS = "upstream_proxy_pass"
         private const val KEY_UPSTREAM_APP_PKG = "upstream_proxy_app_pkg"
         private const val KEY_AUTO_SCROLL_CONNECTIONS = "auto_scroll_connections"
+        private const val KEY_GROUP_CONNECTIONS = "group_connections"
     }
 }
