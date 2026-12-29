@@ -26,6 +26,19 @@ class ShareLinkParserTest {
         assertTrue(json.contains("\"protocol\": \"vless\""))
         assertTrue(json.contains("\"security\": \"reality\""))
         assertTrue(json.contains("\"publicKey\": \"abcDEF123\""))
+        assertTrue(!json.contains("\"vnext\""))
+        assertTrue(json.contains("\"address\": \"example.com\""))
+    }
+
+    @Test
+    fun migratesLegacyVnextRawJsonToFlatSettings() {
+        val legacyJson = """
+            {"outbounds":[{"tag":"proxy","protocol":"vless","settings":{"vnext":[{"address":"srv.example.com","port":443,"users":[{"id":"11111111-2222-3333-4444-555555555555","encryption":"none"}]}]}}]}
+        """.trimIndent()
+        val built = XrayConfigBuilder.build(legacyJson, socksPort = 10818).getOrThrow()
+        assertTrue(!built.contains("\"vnext\""))
+        assertTrue(built.contains("\"address\": \"srv.example.com\""))
+        assertTrue(built.contains("\"id\": \"11111111-2222-3333-4444-555555555555\""))
     }
 
     @Test

@@ -39,6 +39,14 @@ object XrayConfigBuilder {
         } else {
             fullConfig.remove("inbounds")
         }
+        // Auto-migrate legacy vnext/servers outbounds to Xray v26 flat settings
+        val outbounds = fullConfig.optJSONArray("outbounds")
+        if (outbounds != null) {
+            for (i in 0 until outbounds.length()) {
+                val ob = outbounds.optJSONObject(i) ?: continue
+                migrateLegacyOutboundSettings(ob)
+            }
+        }
         if (!fullConfig.has("log")) {
             fullConfig.put("log", JSONObject().put("loglevel", "warning"))
         }
@@ -83,64 +91,82 @@ object XrayConfigBuilder {
         put("sniffing", JSONObject().put("enabled", false))
     }
 
+    private fun migrateLegacyOutboundSettings(outbound: JSONObject) {
+        val proto = outbound.optString("protocol").lowercase()
+        val settings = outbound.optJSONObject("settings") ?: return
+        when (proto) {
+            "vless", "vmess" -> {
+                val vnext = settings.optJSONArray("vnext") ?: return
+                if (vnext.length() == 0) return
+                val first = vnext.optJSONObject(0) ?: return
+                val flat = JSONObject()
+                if (first.has("address")) flat.put("address", first.get("address"))
+                if (first.has("port")) flat.put("port", first.get("port"))
+                val users = first.optJSONArray("users")
+                if (users != null && users.length() > 0) {
+                    val user = users.optJSONObject(0)
+                    if (user != null) {
+                        val keys = user.keys()
+                        while (keys.hasNext()) {
+                            val k = keys.next()
+                            flat.put(k, user.get(k))
+                        }
+                    }
+                }
+                outbound.put("settings", flat)
+            }
+
+            "trojan", "shadowsocks", "socks", "http" -> {
+                val servers = settings.optJSONArray("servers") ?: return
+                if (servers.length() == 0) return
+                val first = servers.optJSONObject(0) ?: return
+                val flat = JSONObject()
+                val keys = first.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    flat.put(k, first.get(k))
+                }
+                outbound.put("settings", flat)
+            }
+        }
+    }
+
     private fun buildOutbound(cfg: ParsedProxyConfig): JSONObject {
         val outbound = JSONObject().put("tag", "proxy")
+        // Xray-core v26.12.22+ uses flat outbound `settings` (no `vnext` or `servers` wrappers)
         when (cfg.protocol) {
             ProfileProtocol.VLESS -> {
                 outbound.put("protocol", "vless")
-                val user = JSONObject()
+                val settings = JSONObject()
+                    .put("address", cfg.address)
+                    .put("port", cfg.port)
                     .put("id", cfg.userIdOrPass)
                     .put("encryption", cfg.method.ifBlank { "none" })
                 if (cfg.flow.isNotBlank()) {
-                    user.put("flow", cfg.flow)
+                    settings.put("flow", cfg.flow)
                 }
-                outbound.put(
-                    "settings",
-                    JSONObject().put(
-                        "vnext",
-                        JSONArray().put(
-                            JSONObject()
-                                .put("address", cfg.address)
-                                .put("port", cfg.port)
-                                .put("users", JSONArray().put(user))
-                        )
-                    )
-                )
+                outbound.put("settings", settings)
             }
 
             ProfileProtocol.VMESS -> {
                 outbound.put("protocol", "vmess")
-                val user = JSONObject()
+                val settings = JSONObject()
+                    .put("address", cfg.address)
+                    .put("port", cfg.port)
                     .put("id", cfg.userIdOrPass)
                     .put("alterId", cfg.alterId)
                     .put("security", cfg.method.ifBlank { "auto" })
-                outbound.put(
-                    "settings",
-                    JSONObject().put(
-                        "vnext",
-                        JSONArray().put(
-                            JSONObject()
-                                .put("address", cfg.address)
-                                .put("port", cfg.port)
-                                .put("users", JSONArray().put(user))
-                        )
-                    )
-                )
+                outbound.put("settings", settings)
             }
 
             ProfileProtocol.TROJAN -> {
                 outbound.put("protocol", "trojan")
                 outbound.put(
                     "settings",
-                    JSONObject().put(
-                        "servers",
-                        JSONArray().put(
-                            JSONObject()
-                                .put("address", cfg.address)
-                                .put("port", cfg.port)
-                                .put("password", cfg.userIdOrPass)
-                        )
-                    )
+                    JSONObject()
+                        .put("address", cfg.address)
+                        .put("port", cfg.port)
+                        .put("password", cfg.userIdOrPass)
                 )
             }
 
@@ -148,16 +174,11 @@ object XrayConfigBuilder {
                 outbound.put("protocol", "shadowsocks")
                 outbound.put(
                     "settings",
-                    JSONObject().put(
-                        "servers",
-                        JSONArray().put(
-                            JSONObject()
-                                .put("address", cfg.address)
-                                .put("port", cfg.port)
-                                .put("method", cfg.method)
-                                .put("password", cfg.userIdOrPass)
-                        )
-                    )
+                    JSONObject()
+                        .put("address", cfg.address)
+                        .put("port", cfg.port)
+                        .put("method", cfg.method)
+                        .put("password", cfg.userIdOrPass)
                 )
             }
         }
