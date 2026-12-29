@@ -584,6 +584,7 @@ private fun GateWatchRoot(
                     subscriptions = subscriptions,
                     activeProfileId = settings.activeProfileId,
                     isVpnRunning = vpnState.isRunning,
+                    isVpnTransitioning = vpnState.isConnecting || vpnState.isDisconnecting,
                     testingProfileIds = testingProfileIds,
                     batchTestProgress = batchTestProgress,
                     updatingSubIds = updatingSubIds,

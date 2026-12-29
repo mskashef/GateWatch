@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -78,10 +79,12 @@ fun HomeScreen(
     onOpenSettings: () -> Unit
 ) {
     val active = vpnState.isRunning
-    val heroColors = if (active) {
-        listOf(Color(0xFF00695C), Color(0xFF00838F))
-    } else {
-        listOf(Color(0xFF1F2937), Color(0xFF334155))
+    val transitioning = vpnState.isConnecting || vpnState.isDisconnecting
+    val heroColors = when {
+        vpnState.isConnecting -> listOf(Color(0xFF155E75), Color(0xFF0E7490))
+        vpnState.isDisconnecting -> listOf(Color(0xFF374151), Color(0xFF475569))
+        active -> listOf(Color(0xFF00695C), Color(0xFF00838F))
+        else -> listOf(Color(0xFF1F2937), Color(0xFF334155))
     }
 
     Column(
@@ -122,7 +125,12 @@ fun HomeScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = stringResource(
-                                    if (active) R.string.home_vpn_connected else R.string.home_vpn_disconnected
+                                    when {
+                                        vpnState.isConnecting -> R.string.home_vpn_connecting
+                                        vpnState.isDisconnecting -> R.string.home_vpn_disconnecting
+                                        active -> R.string.home_vpn_connected
+                                        else -> R.string.home_vpn_disconnected
+                                    }
                                 ),
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
@@ -174,6 +182,7 @@ fun HomeScreen(
                     }
 
                     Button(
+                        enabled = !transitioning,
                         onClick = {
                             if (!active && settings.proxyMode == ProxyMode.BUILTIN_XRAY && activeProfile == null) {
                                 onOpenServers()
@@ -187,17 +196,34 @@ fun HomeScreen(
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (active) Color.White else Color(0xFF38BDF8),
-                            contentColor = if (active) Color(0xFF004D40) else Color(0xFF00242B)
+                            contentColor = if (active) Color(0xFF004D40) else Color(0xFF00242B),
+                            disabledContainerColor = Color.White.copy(alpha = 0.28f),
+                            disabledContentColor = Color.White
                         )
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.PowerSettingsNew,
-                            contentDescription = null,
-                            modifier = Modifier.size(22.dp)
-                        )
+                        if (transitioning) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.5.dp,
+                                color = Color.White
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.PowerSettingsNew,
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = stringResource(if (active) R.string.home_action_disconnect else R.string.home_action_connect),
+                            text = stringResource(
+                                when {
+                                    vpnState.isConnecting -> R.string.home_vpn_connecting
+                                    vpnState.isDisconnecting -> R.string.home_vpn_disconnecting
+                                    active -> R.string.home_action_disconnect
+                                    else -> R.string.home_action_connect
+                                }
+                            ),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1

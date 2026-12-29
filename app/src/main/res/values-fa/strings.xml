@@ -179,6 +179,8 @@
     <string name="subs_open_support">پشتیبانی</string>
     <string name="home_vpn_connected">متصل</string>
     <string name="home_vpn_disconnected">قطع</string>
+    <string name="home_vpn_connecting">در حال اتصال…</string>
+    <string name="home_vpn_disconnecting">در حال قطع…</string>
     <string name="home_action_connect">اتصال</string>
     <string name="home_action_disconnect">قطع اتصال</string>
     <string name="home_mode_direct_desc">اتصال مستقیم همراه با فایروال فعال</string>

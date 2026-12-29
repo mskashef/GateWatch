@@ -179,6 +179,8 @@
     <string name="subs_open_support">Support</string>
     <string name="home_vpn_connected">Connected</string>
     <string name="home_vpn_disconnected">Disconnected</string>
+    <string name="home_vpn_connecting">Connecting…</string>
+    <string name="home_vpn_disconnecting">Disconnecting…</string>
     <string name="home_action_connect">Connect</string>
     <string name="home_action_disconnect">Disconnect</string>
     <string name="home_mode_direct_desc">Direct connection with firewall active</string>

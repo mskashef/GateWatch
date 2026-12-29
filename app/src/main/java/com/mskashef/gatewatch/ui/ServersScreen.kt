@@ -104,6 +104,7 @@ fun ServersScreen(
     subscriptions: List<SubscriptionEntity>,
     activeProfileId: Long,
     isVpnRunning: Boolean,
+    isVpnTransitioning: Boolean,
     testingProfileIds: Set<Long>,
     batchTestProgress: Pair<Int, Int>?,
     updatingSubIds: Set<Long>,
@@ -477,7 +478,7 @@ fun ServersScreen(
 
         // Signature floating Power button in bottom-end corner
         FloatingActionButton(
-            onClick = onStartStop,
+            onClick = { if (!isVpnTransitioning) onStartStop() },
             shape = CircleShape,
             containerColor = if (isVpnRunning) AccentTeal else AccentCyan,
             contentColor = Color(0xFF00242B),
@@ -487,11 +488,19 @@ fun ServersScreen(
                 .padding(18.dp)
                 .size(58.dp)
         ) {
-            Icon(
-                imageVector = Icons.Rounded.PowerSettingsNew,
-                contentDescription = stringResource(if (isVpnRunning) R.string.action_stop else R.string.action_start),
-                modifier = Modifier.size(30.dp)
-            )
+            if (isVpnTransitioning) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(26.dp),
+                    strokeWidth = 2.8.dp,
+                    color = Color(0xFF00242B)
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.PowerSettingsNew,
+                    contentDescription = stringResource(if (isVpnRunning) R.string.action_stop else R.string.action_start),
+                    modifier = Modifier.size(30.dp)
+                )
+            }
         }
     }
 

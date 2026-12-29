@@ -34,6 +34,7 @@ class GateWatchVpnService : VpnService() {
     private var xrayCore: XrayCoreManager? = null
     private var workerThread: Thread? = null
     private val stopping = AtomicBoolean(false)
+    private val starting = AtomicBoolean(false)
     private val pendingRestart = AtomicBoolean(false)
     private val stateLock = Any()
 
@@ -46,11 +47,12 @@ class GateWatchVpnService : VpnService() {
             }
 
             ACTION_RESTART -> {
-                val alive = synchronized(stateLock) { workerThread?.isAlive == true }
-                if (alive) {
+                val busy = synchronized(stateLock) { workerThread?.isAlive == true || starting.get() }
+                if (busy) {
                     Log.i(TAG, "Restart requested while VPN is running; cycling engine")
                     pendingRestart.set(true)
                     stopping.set(true)
+                    VpnStatusBus.update { it.copy(isConnecting = true, isDisconnecting = false, lastError = null) }
                     engine?.stop()
                     return START_STICKY
                 }
@@ -61,8 +63,8 @@ class GateWatchVpnService : VpnService() {
             }
 
             else -> {
-                val alive = synchronized(stateLock) { workerThread?.isAlive == true }
-                if (alive) {
+                val busy = synchronized(stateLock) { workerThread?.isAlive == true || starting.get() }
+                if (busy) {
                     return START_STICKY
                 }
                 pendingRestart.set(false)
@@ -74,8 +76,59 @@ class GateWatchVpnService : VpnService() {
     }
 
     private fun startMonitoring() {
+        if (!starting.compareAndSet(false, true)) return
         val app = application as GateWatchApp
         val settings = app.settingsStore.settings.value
+
+        // Enter foreground & update UI state instantaneously (<1ms) so taps never feel frozen
+        val localizedCtx = LocaleManager.wrapContext(this, settings.language)
+        ensureChannel(localizedCtx)
+        val initialNotif = buildNotification(
+            context = localizedCtx,
+            inspectedAppCount = 0,
+            tlsInspectionActive = false,
+            proxyMode = settings.proxyMode,
+            activeProfileName = null
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(NOTIFICATION_ID, initialNotif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(NOTIFICATION_ID, initialNotif)
+        }
+        VpnStatusBus.update {
+            it.copy(isConnecting = true, isDisconnecting = false, lastError = null)
+        }
+
+        // Perform all blocking startup work (DB lookup, geo copy, Xray startLoop, port wait) off the main thread
+        Thread({
+            try {
+                startMonitoringInternal(app, settings, localizedCtx)
+            } catch (t: Throwable) {
+                Log.e(TAG, "startMonitoring failed", t)
+                xrayCore?.stop()
+                xrayCore = null
+                VpnStatusBus.resetStopped(t.message ?: "Failed to start VPN")
+                requestTileRefresh()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            } finally {
+                starting.set(false)
+            }
+        }, "GateWatchVpnStart").start()
+    }
+
+    private fun startMonitoringInternal(
+        app: GateWatchApp,
+        settings: com.mskashef.gatewatch.data.AppSettings,
+        localizedCtx: Context
+    ) {
+        if (stopping.get() && !pendingRestart.get()) {
+            VpnStatusBus.resetStopped()
+            requestTileRefresh()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return
+        }
 
         // Determine active routing mode: DIRECT | BUILTIN_XRAY | EXTERNAL_SOCKS5
         val requestedMode = settings.proxyMode
@@ -112,8 +165,6 @@ class GateWatchVpnService : VpnService() {
             .toSet()
         val enableTlsInspection = inspectedUids.isNotEmpty()
 
-        val localizedCtx = LocaleManager.wrapContext(this, settings.language)
-        ensureChannel(localizedCtx)
         val notification = buildNotification(
             context = localizedCtx,
             inspectedAppCount = inspectedUids.size,
@@ -125,10 +176,9 @@ class GateWatchVpnService : VpnService() {
             },
             activeProfileName = activeProfile?.name
         )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        runCatching {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.notify(NOTIFICATION_ID, notification)
         }
 
         // Start embedded Xray-core inside GateWatch's own UID before establishing TUN
@@ -279,6 +329,8 @@ class GateWatchVpnService : VpnService() {
         VpnStatusBus.update {
             VpnRuntimeState(
                 isRunning = true,
+                isConnecting = false,
+                isDisconnecting = false,
                 captureMode = CaptureMode.ALL_APPS,
                 targetPackage = null,
                 targetAppName = null,
@@ -365,12 +417,17 @@ class GateWatchVpnService : VpnService() {
 
     private fun stopMonitoring() {
         if (!stopping.compareAndSet(false, true)) return
+        VpnStatusBus.update { it.copy(isDisconnecting = true, isConnecting = false) }
         engine?.stop()
         // If native thread isn't running, clean up immediately
-        if (workerThread?.isAlive != true) {
+        val alive = synchronized(stateLock) { workerThread?.isAlive == true || starting.get() }
+        if (!alive) {
+            xrayCore?.stop()
+            xrayCore = null
             runCatching { vpnInterface?.close() }
             vpnInterface = null
             VpnStatusBus.resetStopped()
+            requestTileRefresh()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }

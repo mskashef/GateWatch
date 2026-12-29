@@ -30,6 +30,8 @@ import java.util.concurrent.atomic.AtomicLong
 
 data class VpnRuntimeState(
     val isRunning: Boolean = false,
+    val isConnecting: Boolean = false,
+    val isDisconnecting: Boolean = false,
     val captureMode: CaptureMode = CaptureMode.ALL_APPS,
     val targetPackage: String? = null,
     val targetAppName: String? = null,
