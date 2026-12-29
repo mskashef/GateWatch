@@ -69,6 +69,7 @@ typedef struct gw_ctx {
     zdtun_t *tun;
     zdtun_conn_t *pending_close_conn; // deferred safe close after zdtun_easy_forward returns
     int64_t next_flow_id;
+    int socks5_err_logs;
 } gw_ctx_t;
 
 static pthread_mutex_t g_stop_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -322,6 +323,14 @@ static void cb_on_connection_close(zdtun_t *tun, const zdtun_conn_t *conn_info) 
     if (ctx->env && ctx->callbacks && ctx->mid_on_connection_close) {
         zdtun_conn_status_t status = zdtun_conn_get_status(conn_info);
         int err = zdtun_conn_get_error(conn_info);
+        if (ctx->upstream_proxy_active &&
+            (status == CONN_STATUS_SOCKS5_ERROR || err != 0) &&
+            ctx->socks5_err_logs < 30) {
+            ctx->socks5_err_logs++;
+            LOGE("SOCKS5 flow closed: dst_port=%u proto=%u status=%d err=%d socks5_err=%d",
+                 (unsigned)flow->dst_port, (unsigned)flow->ipproto,
+                 (int)status, err, (int)zdtun_conn_get_socks5_error(conn_info));
+        }
         (*ctx->env)->CallVoidMethod(
             ctx->env,
             ctx->callbacks,
@@ -476,6 +485,7 @@ Java_com_mskashef_gatewatch_vpn_ZdtunEngine_nativeRun(
         zdtun_ip_t proxy_ip;
         memset(&proxy_ip, 0, sizeof(proxy_ip));
         int proxy_ipver = 4;
+        char proxy_ip_str[INET6_ADDRSTRLEN] = "127.0.0.1";
         if (proxy_host != NULL) {
             const char *host_c = (*env)->GetStringUTFChars(env, proxy_host, NULL);
             if (host_c) {
@@ -483,6 +493,7 @@ Java_com_mskashef_gatewatch_vpn_ZdtunEngine_nativeRun(
                 if (parsed_ver == 4 || parsed_ver == 6) {
                     proxy_ipver = parsed_ver;
                 } else {
+                    LOGE("Invalid proxy host '%s', falling back to 127.0.0.1", host_c);
                     proxy_ip.ip4 = htonl(INADDR_LOOPBACK);
                 }
                 (*env)->ReleaseStringUTFChars(env, proxy_host, host_c);
@@ -490,6 +501,7 @@ Java_com_mskashef_gatewatch_vpn_ZdtunEngine_nativeRun(
         } else {
             proxy_ip.ip4 = htonl(INADDR_LOOPBACK);
         }
+        format_ip((uint8_t)proxy_ipver, &proxy_ip, proxy_ip_str, sizeof(proxy_ip_str));
         zdtun_set_socks5_proxy(ctx.tun, &proxy_ip, htons((uint16_t)ctx.mitm_port), (uint8_t)proxy_ipver);
 
         if (proxy_user != NULL && proxy_pass != NULL) {
@@ -501,7 +513,8 @@ Java_com_mskashef_gatewatch_vpn_ZdtunEngine_nativeRun(
             if (u) (*env)->ReleaseStringUTFChars(env, proxy_user, u);
             if (p) (*env)->ReleaseStringUTFChars(env, proxy_pass, p);
         }
-        LOGI("SOCKS5 proxy configured on port %d (upstream=%d)", ctx.mitm_port, ctx.upstream_proxy_active);
+        LOGI("SOCKS5 proxy configured at %s:%d (ipver=%d, upstream=%d)",
+             proxy_ip_str, ctx.mitm_port, proxy_ipver, ctx.upstream_proxy_active);
     }
 
     pthread_mutex_lock(&g_stop_lock);

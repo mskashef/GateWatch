@@ -69,8 +69,6 @@ import com.mskashef.gatewatch.ui.MultiAppPickerDialog
 import com.mskashef.gatewatch.ui.SettingsScreen
 import com.mskashef.gatewatch.ui.theme.GateWatchTheme
 import com.mskashef.gatewatch.vpn.GateWatchVpnService
-import com.mskashef.gatewatch.vpn.VpnStatusBus
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -405,27 +403,14 @@ private fun GateWatchRoot(
                             appPackage = settings.upstreamProxyAppPackage
                         )
                         if (vpnState.isRunning) {
-                            scope.launch {
-                                GateWatchVpnService.stop(activity)
-                                repeat(25) {
-                                    if (!VpnStatusBus.state.value.isRunning) return@repeat
-                                    delay(100L)
-                                }
-                                GateWatchVpnService.start(activity)
-                                snackbarHostState.showSnackbar(
-                                    context.getString(
-                                        if (next) R.string.home_proxy_switched_on else R.string.home_proxy_switched_off
-                                    )
+                            GateWatchVpnService.restart(activity)
+                        }
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                context.getString(
+                                    if (next) R.string.home_proxy_switched_on else R.string.home_proxy_switched_off
                                 )
-                            }
-                        } else {
-                            scope.launch {
-                                snackbarHostState.showSnackbar(
-                                    context.getString(
-                                        if (next) R.string.home_proxy_switched_on else R.string.home_proxy_switched_off
-                                    )
-                                )
-                            }
+                            )
                         }
                     },
                     onDisableTlsInspection = {
@@ -494,7 +479,15 @@ private fun GateWatchRoot(
                     onCalendarChange = viewModel::setCalendarType,
                     onRetentionChange = viewModel::setRetentionDays,
                     onMaskSensitiveHeadersChange = viewModel::setMaskSensitiveHeaders,
-                    onSaveUpstreamProxy = viewModel::setUpstreamProxy,
+                    onSaveUpstreamProxy = { enabled, host, port, user, pass, appPkg ->
+                        viewModel.setUpstreamProxy(enabled, host, port, user, pass, appPkg)
+                        if (vpnState.isRunning) {
+                            GateWatchVpnService.restart(activity)
+                            scope.launch {
+                                snackbarHostState.showSnackbar(context.getString(R.string.proxy_restarting_applied))
+                            }
+                        }
+                    },
                     onOpenProxyAppPicker = {
                         viewModel.loadInstalledApps()
                         activePicker = PickerPurpose.PROXY_APP
@@ -558,6 +551,12 @@ private fun GateWatchRoot(
                     settings.upstreamProxyPass,
                     selection.firstOrNull()
                 )
+                if (vpnState.isRunning && settings.upstreamProxyEnabled) {
+                    GateWatchVpnService.restart(activity)
+                    scope.launch {
+                        snackbarHostState.showSnackbar(context.getString(R.string.proxy_restarting_applied))
+                    }
+                }
             },
             onDismiss = { activePicker = null }
         )

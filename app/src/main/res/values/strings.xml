@@ -94,7 +94,18 @@
     <string name="proxy_enable_label">Enable upstream SOCKS5</string>
     <string name="proxy_exclude_app_title">Exclude proxy app (avoid loop)</string>
     <string name="proxy_exclude_app_desc">Select the app providing the local SOCKS5 port</string>
-    <string name="proxy_restart_hint">Stop and restart monitoring to apply upstream proxy changes.</string>
+    <string name="proxy_exclude_app_warning">Tip: exclude your proxy app (e.g. v2rayNG) so its traffic doesn\'t loop back into GateWatch.</string>
+    <string name="proxy_restart_hint">Changes apply automatically when monitoring is active.</string>
+    <string name="proxy_restarting_applied">Monitoring restarted with updated proxy settings.</string>
+    <string name="proxy_test_button">Test SOCKS5</string>
+    <string name="proxy_testing">Testing…</string>
+    <string name="proxy_test_ok">SOCKS5 reachable (no auth).</string>
+    <string name="proxy_test_ok_auth">SOCKS5 reachable (auth accepted).</string>
+    <string name="proxy_test_auth_required">SOCKS5 requires username &amp; password.</string>
+    <string name="proxy_test_auth_failed">SOCKS5 rejected authentication.</string>
+    <string name="proxy_test_not_socks5">Port responded, but it is NOT SOCKS5 (did you enter the HTTP port like 10809 instead of SOCKS 10808?).</string>
+    <string name="proxy_test_failed">Cannot reach proxy: %1$s</string>
+    <string name="home_proxy_needs_restart">Proxy setting changed — restart monitoring to apply</string>
 
     <!-- Advanced TLS -->
     <string name="tls_section_advanced">Advanced / Developer</string>

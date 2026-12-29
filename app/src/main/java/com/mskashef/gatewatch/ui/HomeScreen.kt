@@ -127,13 +127,19 @@ fun HomeScreen(
                                 text = when {
                                     active && vpnState.upstreamProxyActive ->
                                         stringResource(R.string.home_status_upstream, settings.upstreamProxyHost, settings.upstreamProxyPort)
+                                    active && settings.upstreamProxyEnabled && !vpnState.upstreamProxyActive ->
+                                        stringResource(R.string.home_proxy_needs_restart)
                                     active && vpnState.tlsInspectionActive ->
                                         stringResource(R.string.home_status_subtitle_inspect, vpnState.inspectedAppCount)
                                     else ->
                                         stringResource(R.string.home_local_badge)
                                 },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.85f)
+                                color = if (active && settings.upstreamProxyEnabled && !vpnState.upstreamProxyActive) {
+                                    Color(0xFFFFD54F)
+                                } else {
+                                    Color.White.copy(alpha = 0.85f)
+                                }
                             )
                         }
                     }

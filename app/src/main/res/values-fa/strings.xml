@@ -94,7 +94,18 @@
     <string name="proxy_enable_label">فعال‌سازی پراکسی</string>
     <string name="proxy_exclude_app_title">خارج‌کردن اپ پراکسی (جلوگیری از حلقه)</string>
     <string name="proxy_exclude_app_desc">اپ ارائه‌دهندهٔ پورت SOCKS5 محلی را انتخاب کن</string>
-    <string name="proxy_restart_hint">برای اعمال تغییر پراکسی، پایش را متوقف و دوباره روشن کن.</string>
+    <string name="proxy_exclude_app_warning">نکته: حتماً اپ پراکسی (مثلاً v2rayNG) را خارج کن تا ترافیکش دوباره به GateWatch برنگردد.</string>
+    <string name="proxy_restart_hint">در صورت فعال‌بودن پایش، تغییرات به‌صورت خودکار اعمال می‌شوند.</string>
+    <string name="proxy_restarting_applied">پایش با تنظیمات جدید پراکسی راه‌اندازی مجدد شد.</string>
+    <string name="proxy_test_button">تست SOCKS5</string>
+    <string name="proxy_testing">در حال تست…</string>
+    <string name="proxy_test_ok">پراکسی SOCKS5 در دسترس است (بدون رمز).</string>
+    <string name="proxy_test_ok_auth">پراکسی SOCKS5 در دسترس است (ورود تأیید شد).</string>
+    <string name="proxy_test_auth_required">این پراکسی نام کاربری و رمز عبور می‌خواهد.</string>
+    <string name="proxy_test_auth_failed">نام کاربری یا رمز عبور توسط پراکسی رد شد.</string>
+    <string name="proxy_test_not_socks5">پورت باز است ولی SOCKS5 نیست! (شاید پورت HTTP مثل 10809 را وارد کرده‌ای؛ پورت SOCKS معمولاً 10808 است.)</string>
+    <string name="proxy_test_failed">اتصال به پراکسی برقرار نشد: %1$s</string>
+    <string name="home_proxy_needs_restart">تنظیم پراکسی تغییر کرده — برای اعمال، پایش را دوباره روشن کن</string>
 
     <!-- Advanced TLS -->
     <string name="tls_section_advanced">پیشرفته / توسعه‌دهنده</string>

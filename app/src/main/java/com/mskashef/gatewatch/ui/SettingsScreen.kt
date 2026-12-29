@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
@@ -44,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +66,9 @@ import com.mskashef.gatewatch.ui.components.SectionRowDivider
 import com.mskashef.gatewatch.ui.components.SettingActionRow
 import com.mskashef.gatewatch.ui.components.SettingInfoRow
 import com.mskashef.gatewatch.ui.components.SettingSwitchRow
+import com.mskashef.gatewatch.vpn.Socks5Probe
+import com.mskashef.gatewatch.vpn.Socks5ProbeResult
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
@@ -418,12 +423,18 @@ private fun UpstreamProxyDialog(
     var port by remember { mutableStateOf(settings.upstreamProxyPort.toString()) }
     var user by remember { mutableStateOf(settings.upstreamProxyUser) }
     var pass by remember { mutableStateOf(settings.upstreamProxyPass) }
+    var testing by remember { mutableStateOf(false) }
+    var testResult by remember { mutableStateOf<Socks5ProbeResult?>(null) }
+    val scope = rememberCoroutineScope()
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.proxy_config_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -434,7 +445,10 @@ private fun UpstreamProxyDialog(
                 }
                 OutlinedTextField(
                     value = host,
-                    onValueChange = { host = it },
+                    onValueChange = {
+                        host = it
+                        testResult = null
+                    },
                     label = { Text("Host (IP)") },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
@@ -442,8 +456,11 @@ private fun UpstreamProxyDialog(
                 )
                 OutlinedTextField(
                     value = port,
-                    onValueChange = { port = it.filter { ch -> ch.isDigit() } },
-                    label = { Text("Port (e.g. 10808)") },
+                    onValueChange = {
+                        port = it.filter { ch -> ch.isDigit() }
+                        testResult = null
+                    },
+                    label = { Text("SOCKS5 Port (e.g. 10808)") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     shape = RoundedCornerShape(12.dp),
@@ -465,6 +482,56 @@ private fun UpstreamProxyDialog(
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
+                OutlinedButton(
+                    enabled = !testing,
+                    onClick = {
+                        val p = port.toIntOrNull()?.coerceIn(1, 65535) ?: 10808
+                        testing = true
+                        testResult = null
+                        scope.launch {
+                            testResult = Socks5Probe.test(
+                                host = host.ifBlank { "127.0.0.1" },
+                                port = p,
+                                username = user,
+                                password = pass
+                            )
+                            testing = false
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(if (testing) R.string.proxy_testing else R.string.proxy_test_button))
+                }
+                val res = testResult
+                if (res != null) {
+                    val (msg, color) = when (res) {
+                        Socks5ProbeResult.OkNoAuth ->
+                            stringResource(R.string.proxy_test_ok) to Color(0xFF2E7D32)
+                        Socks5ProbeResult.OkAuthAccepted ->
+                            stringResource(R.string.proxy_test_ok_auth) to Color(0xFF2E7D32)
+                        Socks5ProbeResult.AuthRequired ->
+                            stringResource(R.string.proxy_test_auth_required) to Color(0xFFE65100)
+                        Socks5ProbeResult.AuthFailed ->
+                            stringResource(R.string.proxy_test_auth_failed) to Color(0xFFC62828)
+                        is Socks5ProbeResult.NotSocks5 ->
+                            stringResource(R.string.proxy_test_not_socks5) to Color(0xFFE65100)
+                        is Socks5ProbeResult.Failed ->
+                            stringResource(R.string.proxy_test_failed, res.reason) to Color(0xFFC62828)
+                    }
+                    Text(
+                        text = msg,
+                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                        color = color
+                    )
+                }
+                if (enabled && settings.upstreamProxyAppPackage.isNullOrBlank()) {
+                    Text(
+                        text = stringResource(R.string.proxy_exclude_app_warning),
+                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                        color = Color(0xFFE65100)
+                    )
+                }
                 Text(
                     text = stringResource(R.string.proxy_restart_hint),
                     style = androidx.compose.material3.MaterialTheme.typography.bodySmall,

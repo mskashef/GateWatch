@@ -27,20 +27,43 @@ class GateWatchVpnService : VpnService() {
     private var inspectionProxy: LocalInspectionProxy? = null
     private var workerThread: Thread? = null
     private val stopping = AtomicBoolean(false)
+    private val pendingRestart = AtomicBoolean(false)
+    private val stateLock = Any()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            stopMonitoring()
-            return START_NOT_STICKY
-        }
+        when (intent?.action) {
+            ACTION_STOP -> {
+                pendingRestart.set(false)
+                stopMonitoring()
+                return START_NOT_STICKY
+            }
 
-        if (workerThread?.isAlive == true) {
-            return START_STICKY
-        }
+            ACTION_RESTART -> {
+                val alive = synchronized(stateLock) { workerThread?.isAlive == true }
+                if (alive) {
+                    Log.i(TAG, "Restart requested while VPN is running; cycling engine")
+                    pendingRestart.set(true)
+                    stopping.set(true)
+                    engine?.stop()
+                    return START_STICKY
+                }
+                pendingRestart.set(false)
+                stopping.set(false)
+                startMonitoring()
+                return START_STICKY
+            }
 
-        stopping.set(false)
-        startMonitoring()
-        return START_STICKY
+            else -> {
+                val alive = synchronized(stateLock) { workerThread?.isAlive == true }
+                if (alive) {
+                    return START_STICKY
+                }
+                pendingRestart.set(false)
+                stopping.set(false)
+                startMonitoring()
+                return START_STICKY
+            }
+        }
     }
 
     private fun startMonitoring() {
@@ -180,7 +203,7 @@ class GateWatchVpnService : VpnService() {
         val engineProxyUser = if (upstreamEnabled) upstreamUser else null
         val engineProxyPass = if (upstreamEnabled) upstreamPass else null
 
-        workerThread = Thread({
+        val currentThread = Thread({
             var exitCode = 0
             try {
                 exitCode = zdtunEngine.run(
@@ -204,6 +227,22 @@ class GateWatchVpnService : VpnService() {
                 runBlocking { flowTracker.flushAndClose() }
                 engine = null
                 tracker = null
+                synchronized(stateLock) {
+                    if (workerThread === Thread.currentThread()) {
+                        workerThread = null
+                    }
+                }
+                if (pendingRestart.compareAndSet(true, false)) {
+                    stopping.set(false)
+                    Log.i(TAG, "Restarting VPN session with updated settings")
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        val stillIdle = synchronized(stateLock) { workerThread?.isAlive != true }
+                        if (!stopping.get() && stillIdle) {
+                            startMonitoring()
+                        }
+                    }
+                    return@Thread
+                }
                 val err = if (!stopping.get() && exitCode != 0) {
                     "VPN engine stopped unexpectedly (code $exitCode)"
                 } else {
@@ -213,7 +252,11 @@ class GateWatchVpnService : VpnService() {
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
-        }, "GateWatchVpnThread").apply { start() }
+        }, "GateWatchVpnThread")
+        synchronized(stateLock) {
+            workerThread = currentThread
+        }
+        currentThread.start()
     }
 
     private fun stopMonitoring() {
@@ -312,10 +355,18 @@ class GateWatchVpnService : VpnService() {
 
         const val ACTION_START = "com.mskashef.gatewatch.action.START"
         const val ACTION_STOP = "com.mskashef.gatewatch.action.STOP"
+        const val ACTION_RESTART = "com.mskashef.gatewatch.action.RESTART"
 
         fun start(context: Context) {
             val intent = Intent(context, GateWatchVpnService::class.java).apply {
                 action = ACTION_START
+            }
+            context.startForegroundService(intent)
+        }
+
+        fun restart(context: Context) {
+            val intent = Intent(context, GateWatchVpnService::class.java).apply {
+                action = ACTION_RESTART
             }
             context.startForegroundService(intent)
         }
