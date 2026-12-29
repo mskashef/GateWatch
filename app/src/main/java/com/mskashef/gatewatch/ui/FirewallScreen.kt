@@ -67,6 +67,7 @@ fun FirewallScreen(
     scrollState: ScrollState = rememberScrollState(),
     uidResolver: UidResolver,
     onToggleFirewall: (Boolean) -> Unit,
+    onToggleAlwaysOnFirewall: (Boolean) -> Unit,
     onToggleBlockTrackers: (Boolean) -> Unit,
     onToggleCategory: (String, Boolean) -> Unit,
     onOpenBlockedAppsPicker: () -> Unit,
@@ -131,6 +132,15 @@ fun FirewallScreen(
                 subtitle = stringResource(R.string.fw_enable_desc),
                 checked = settings.firewallEnabled,
                 onCheckedChange = onToggleFirewall
+            )
+            SectionRowDivider()
+            SettingSwitchRow(
+                icon = Icons.Rounded.Lock,
+                badgeColor = Color(0xFF3949AB),
+                title = stringResource(R.string.fw_always_on_title),
+                subtitle = stringResource(R.string.fw_always_on_desc),
+                checked = settings.alwaysOnFirewallMode,
+                onCheckedChange = onToggleAlwaysOnFirewall
             )
             SectionRowDivider()
             SettingSwitchRow(

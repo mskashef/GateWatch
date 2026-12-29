@@ -70,6 +70,7 @@ fun HomeScreen(
     totals: TotalsSummary,
     scrollState: ScrollState = rememberScrollState(),
     onStartStop: () -> Unit,
+    onStopServiceCompletely: () -> Unit,
     onSelectProxyMode: (ProxyMode) -> Unit,
     onDisableTlsInspection: () -> Unit,
     onOpenServers: () -> Unit,
@@ -79,10 +80,14 @@ fun HomeScreen(
     onOpenSettings: () -> Unit
 ) {
     val active = vpnState.isRunning
+    val proxiedActive = active && vpnState.proxyMode != ProxyMode.DIRECT
+    val directFirewallActive = active && settings.alwaysOnFirewallMode && vpnState.proxyMode == ProxyMode.DIRECT
     val transitioning = vpnState.isConnecting || vpnState.isDisconnecting
     val heroColors = when {
         vpnState.isConnecting -> listOf(Color(0xFF155E75), Color(0xFF0E7490))
         vpnState.isDisconnecting -> listOf(Color(0xFF374151), Color(0xFF475569))
+        proxiedActive -> listOf(Color(0xFF00695C), Color(0xFF00838F))
+        directFirewallActive -> listOf(Color(0xFF283593), Color(0xFF3949AB))
         active -> listOf(Color(0xFF00695C), Color(0xFF00838F))
         else -> listOf(Color(0xFF1F2937), Color(0xFF334155))
     }
@@ -128,6 +133,7 @@ fun HomeScreen(
                                     when {
                                         vpnState.isConnecting -> R.string.home_vpn_connecting
                                         vpnState.isDisconnecting -> R.string.home_vpn_disconnecting
+                                        directFirewallActive -> R.string.home_firewall_active_direct
                                         active -> R.string.home_vpn_connected
                                         else -> R.string.home_vpn_disconnected
                                     }
@@ -184,7 +190,8 @@ fun HomeScreen(
                     Button(
                         enabled = !transitioning,
                         onClick = {
-                            if (!active && settings.proxyMode == ProxyMode.BUILTIN_XRAY && activeProfile == null) {
+                            val wantsVpn = !active || directFirewallActive
+                            if (wantsVpn && settings.proxyMode == ProxyMode.BUILTIN_XRAY && activeProfile == null && !settings.alwaysOnFirewallMode) {
                                 onOpenServers()
                             } else {
                                 onStartStop()
@@ -195,8 +202,8 @@ fun HomeScreen(
                             .height(54.dp),
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (active) Color.White else Color(0xFF38BDF8),
-                            contentColor = if (active) Color(0xFF004D40) else Color(0xFF00242B),
+                            containerColor = if (proxiedActive || (active && !settings.alwaysOnFirewallMode)) Color.White else Color(0xFF38BDF8),
+                            contentColor = if (proxiedActive || (active && !settings.alwaysOnFirewallMode)) Color(0xFF004D40) else Color(0xFF00242B),
                             disabledContainerColor = Color.White.copy(alpha = 0.28f),
                             disabledContentColor = Color.White
                         )
@@ -220,6 +227,7 @@ fun HomeScreen(
                                 when {
                                     vpnState.isConnecting -> R.string.home_vpn_connecting
                                     vpnState.isDisconnecting -> R.string.home_vpn_disconnecting
+                                    directFirewallActive -> R.string.home_action_connect
                                     active -> R.string.home_action_disconnect
                                     else -> R.string.home_action_connect
                                 }
@@ -228,6 +236,20 @@ fun HomeScreen(
                             fontWeight = FontWeight.Bold,
                             maxLines = 1
                         )
+                    }
+
+                    if (active && settings.alwaysOnFirewallMode) {
+                        TextButton(
+                            onClick = onStopServiceCompletely,
+                            enabled = !transitioning,
+                            modifier = Modifier.align(Alignment.CenterHorizontally)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.home_stop_service_completely),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White.copy(alpha = 0.85f)
+                            )
+                        }
                     }
 
                     // Clean 3-way routing mode selector

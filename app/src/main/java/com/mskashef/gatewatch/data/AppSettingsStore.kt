@@ -87,7 +87,10 @@ data class AppSettings(
     val allowInsecureGlobal: Boolean,
     val directPackages: Set<String>,
     // Phase 4: LAN sharing
-    val allowLanEnabled: Boolean
+    val allowLanEnabled: Boolean,
+    // Always-on Firewall mode: main VPN toggle switches between Proxy (Xray/External) and Direct
+    val alwaysOnFirewallMode: Boolean,
+    val lastProxyMode: ProxyMode
 )
 
 class AppSettingsStore(context: Context) {
@@ -164,7 +167,12 @@ class AppSettingsStore(context: Context) {
             muxEnabled = prefs.getBoolean(KEY_MUX, false),
             allowInsecureGlobal = prefs.getBoolean(KEY_ALLOW_INSECURE, false),
             directPackages = prefs.getStringSet(KEY_DIRECT_PACKAGES, emptySet())?.toSet() ?: emptySet(),
-            allowLanEnabled = prefs.getBoolean(KEY_ALLOW_LAN, false)
+            allowLanEnabled = prefs.getBoolean(KEY_ALLOW_LAN, false),
+            alwaysOnFirewallMode = prefs.getBoolean(KEY_ALWAYS_ON_FIREWALL, false),
+            lastProxyMode = ProxyMode.fromKey(
+                prefs.getString(KEY_LAST_PROXY_MODE, null),
+                false
+            ).takeIf { it != ProxyMode.DIRECT } ?: ProxyMode.BUILTIN_XRAY
         )
     }
 
@@ -301,6 +309,9 @@ class AppSettingsStore(context: Context) {
     fun setProxyMode(mode: ProxyMode) = update {
         putString(KEY_PROXY_MODE, mode.key)
         putBoolean(KEY_UPSTREAM_ENABLED, mode == ProxyMode.EXTERNAL_SOCKS5)
+        if (mode != ProxyMode.DIRECT) {
+            putString(KEY_LAST_PROXY_MODE, mode.key)
+        }
     }
 
     fun setActiveProfileId(profileId: Long) = update {
@@ -377,6 +388,10 @@ class AppSettingsStore(context: Context) {
         putBoolean(KEY_ALLOW_LAN, enabled)
     }
 
+    fun setAlwaysOnFirewallMode(enabled: Boolean) = update {
+        putBoolean(KEY_ALWAYS_ON_FIREWALL, enabled)
+    }
+
     private fun normalizeDomain(raw: String): String? {
         val clean = raw.trim().lowercase().removePrefix("*.").trimEnd('.')
         return clean.takeIf { it.isNotEmpty() && !it.contains(' ') }
@@ -425,5 +440,7 @@ class AppSettingsStore(context: Context) {
         private const val KEY_ALLOW_INSECURE = "xray_allow_insecure"
         private const val KEY_DIRECT_PACKAGES = "routing_direct_packages"
         private const val KEY_ALLOW_LAN = "xray_allow_lan"
+        private const val KEY_ALWAYS_ON_FIREWALL = "always_on_firewall_mode"
+        private const val KEY_LAST_PROXY_MODE = "last_proxy_mode"
     }
 }

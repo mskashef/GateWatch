@@ -314,6 +314,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setAllowInsecureGlobal(enabled: Boolean) = settingsStore.setAllowInsecureGlobal(enabled)
     fun setDirectPackages(packages: Set<String>) = settingsStore.setDirectPackages(packages)
     fun setAllowLanEnabled(enabled: Boolean) = settingsStore.setAllowLanEnabled(enabled)
+    fun setAlwaysOnFirewallMode(enabled: Boolean) = settingsStore.setAlwaysOnFirewallMode(enabled)
 
     fun saveProfileJson(profile: VpnProfileEntity, formattedJson: String, onDone: () -> Unit) {
         viewModelScope.launch {

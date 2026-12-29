@@ -322,7 +322,29 @@ private fun GateWatchRoot(
 
     fun startOrStopVpn() {
         if (vpnState.isRunning) {
-            GateWatchVpnService.stop(activity)
+            if (settings.alwaysOnFirewallMode) {
+                val nextMode = if (vpnState.proxyMode == ProxyMode.DIRECT) {
+                    settings.lastProxyMode
+                } else {
+                    ProxyMode.DIRECT
+                }
+                if (nextMode == ProxyMode.BUILTIN_XRAY && vpnProfiles.none { it.id == settings.activeProfileId }) {
+                    currentTab = NavTab.SERVERS
+                    scope.launch {
+                        snackbarHostState.showSnackbar(context.getString(R.string.home_xray_no_profile))
+                    }
+                    return
+                }
+                viewModel.setProxyMode(nextMode)
+                GateWatchVpnService.restart(activity)
+                if (nextMode == ProxyMode.DIRECT) {
+                    scope.launch {
+                        snackbarHostState.showSnackbar(context.getString(R.string.home_switched_to_direct))
+                    }
+                }
+            } else {
+                GateWatchVpnService.stop(activity)
+            }
             return
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -337,6 +359,10 @@ private fun GateWatchRoot(
         } else {
             GateWatchVpnService.start(activity)
         }
+    }
+
+    fun stopServiceCompletely() {
+        GateWatchVpnService.stop(activity)
     }
 
     fun triggerExport(format: ExportFormat) {
@@ -598,6 +624,7 @@ private fun GateWatchRoot(
                     totals = totals,
                     scrollState = homeScrollState,
                     onStartStop = ::startOrStopVpn,
+                    onStopServiceCompletely = ::stopServiceCompletely,
                     onSelectProxyMode = { mode ->
                         viewModel.setProxyMode(mode)
                         if (vpnState.isRunning) {
@@ -626,7 +653,11 @@ private fun GateWatchRoot(
                     profiles = vpnProfiles,
                     subscriptions = subscriptions,
                     activeProfileId = settings.activeProfileId,
-                    isVpnRunning = vpnState.isRunning,
+                    isVpnRunning = if (settings.alwaysOnFirewallMode) {
+                        vpnState.isRunning && vpnState.proxyMode != ProxyMode.DIRECT
+                    } else {
+                        vpnState.isRunning
+                    },
                     isVpnTransitioning = vpnState.isConnecting || vpnState.isDisconnecting,
                     testingProfileIds = testingProfileIds,
                     batchTestProgress = batchTestProgress,
@@ -769,6 +800,7 @@ private fun GateWatchRoot(
                     scrollState = firewallScrollState,
                     uidResolver = viewModel.uidResolver,
                     onToggleFirewall = viewModel::setFirewallEnabled,
+                    onToggleAlwaysOnFirewall = viewModel::setAlwaysOnFirewallMode,
                     onToggleBlockTrackers = viewModel::setBlockTrackersEnabled,
                     onToggleCategory = viewModel::setCategoryBlocked,
                     onOpenBlockedAppsPicker = {

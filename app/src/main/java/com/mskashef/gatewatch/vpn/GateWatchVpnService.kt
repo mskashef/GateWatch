@@ -372,7 +372,7 @@ class GateWatchVpnService : VpnService() {
                 exitCode = -99
             } finally {
                 // Persist per-profile traffic totals for the session
-                if (useBuiltinXray && activeProfile != null) {
+                if (useBuiltinXray) {
                     val snap = VpnStatusBus.state.value
                     val tx = snap.sessionTxBytes
                     val rx = snap.sessionRxBytes
