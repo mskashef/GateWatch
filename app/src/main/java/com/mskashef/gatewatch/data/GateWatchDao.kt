@@ -175,4 +175,29 @@ interface GateWatchDao {
 
     @Query("SELECT COUNT(*) FROM vpn_profiles")
     fun observeProfileCount(): Flow<Int>
+
+    @Query("DELETE FROM vpn_profiles WHERE subscriptionId = :subscriptionId")
+    suspend fun deleteProfilesBySubscriptionId(subscriptionId: Long)
+
+    @Query("SELECT * FROM vpn_profiles WHERE subscriptionId = :subscriptionId ORDER BY sortOrder ASC")
+    suspend fun getProfilesBySubscriptionId(subscriptionId: Long): List<VpnProfileEntity>
+
+    @Query("DELETE FROM vpn_profiles WHERE lastDelayMs IS NOT NULL AND lastDelayMs <= 0")
+    suspend fun deleteFailedProfiles(): Int
+
+    // --- Subscriptions ---
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSubscription(sub: SubscriptionEntity): Long
+
+    @Update
+    suspend fun updateSubscription(sub: SubscriptionEntity)
+
+    @Query("SELECT * FROM subscriptions ORDER BY addedAt DESC")
+    fun observeSubscriptions(): Flow<List<SubscriptionEntity>>
+
+    @Query("SELECT * FROM subscriptions WHERE id = :id LIMIT 1")
+    suspend fun getSubscriptionById(id: Long): SubscriptionEntity?
+
+    @Query("DELETE FROM subscriptions WHERE id = :id")
+    suspend fun deleteSubscriptionById(id: Long)
 }

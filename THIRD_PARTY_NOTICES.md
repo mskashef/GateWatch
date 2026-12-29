@@ -28,3 +28,11 @@ It incorporates the following open-source components:
 - **Purpose:** Embedded local V2Ray/Xray proxy core (VLESS/REALITY, VMess, Trojan, Shadowsocks) running inside GateWatch's own UID for native Always-on VPN & Lockdown support.
 - **License:** Mozilla Public License 2.0 (MPL-2.0)
 - **Location:** `app/libs/libv2ray.aar` (gitignored; download from official GitHub releases)
+
+## 6. v2rayNG (reference / adapted subscription & delay-test patterns)
+- **Repository:** https://github.com/2dust/v2rayNG
+- **License:** GNU General Public License v3.0 (GPL-3.0)
+
+## 7. ZXing & zxing-android-embedded
+- **Purpose:** Offline QR code scanning and generation for server share links.
+- **License:** Apache License 2.0

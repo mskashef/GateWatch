@@ -1,0 +1,25 @@
+package com.mskashef.gatewatch.data
+
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+@Entity(
+    tableName = "subscriptions",
+    indices = [Index(value = ["addedAt"])]
+)
+data class SubscriptionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val url: String,
+    val enabled: Boolean = true,
+    val userAgent: String = "",
+    val uploadBytes: Long = 0L,
+    val downloadBytes: Long = 0L,
+    val totalBytes: Long = 0L,
+    val expireAtMs: Long = 0L,
+    val lastUpdatedAt: Long = 0L,
+    val nodeCount: Int = 0,
+    val lastError: String? = null,
+    val addedAt: Long = System.currentTimeMillis()
+)

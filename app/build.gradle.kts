@@ -27,8 +27,8 @@ android {
         applicationId = "com.mskashef.gatewatch"
         minSdk = 30
         targetSdk = 35
-        versionCode = 2026122903
-        versionName = "0.6.1"
+        versionCode = 2026122904
+        versionName = "0.7.0"
 
         externalNativeBuild {
             cmake {
@@ -137,6 +137,8 @@ dependencies {
 
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.bouncycastle.bcpkix)
+    implementation(libs.zxing.core)
+    implementation(libs.zxing.embedded)
     implementation(files("libs/libv2ray.aar"))
 
     testImplementation(libs.junit)

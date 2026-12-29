@@ -12,9 +12,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         FlowEntity::class,
         DnsEntity::class,
         HttpExchangeEntity::class,
-        VpnProfileEntity::class
+        VpnProfileEntity::class,
+        SubscriptionEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class GateWatchDatabase : RoomDatabase() {
@@ -92,6 +93,31 @@ abstract class GateWatchDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `subscriptions` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `url` TEXT NOT NULL,
+                        `enabled` INTEGER NOT NULL,
+                        `userAgent` TEXT NOT NULL,
+                        `uploadBytes` INTEGER NOT NULL,
+                        `downloadBytes` INTEGER NOT NULL,
+                        `totalBytes` INTEGER NOT NULL,
+                        `expireAtMs` INTEGER NOT NULL,
+                        `lastUpdatedAt` INTEGER NOT NULL,
+                        `nodeCount` INTEGER NOT NULL,
+                        `lastError` TEXT,
+                        `addedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_subscriptions_addedAt` ON `subscriptions` (`addedAt`)")
+            }
+        }
+
         @Volatile
         private var INSTANCE: GateWatchDatabase? = null
 
@@ -102,7 +128,7 @@ abstract class GateWatchDatabase : RoomDatabase() {
                     GateWatchDatabase::class.java,
                     DB_NAME
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                     .build()
                     .also { INSTANCE = it }

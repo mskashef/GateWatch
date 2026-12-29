@@ -54,6 +54,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.content.ContextCompat
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import com.mskashef.gatewatch.core.AppLanguage
 import com.mskashef.gatewatch.core.LocaleManager
 import com.mskashef.gatewatch.data.ExportFormat
@@ -156,6 +158,10 @@ private fun GateWatchRoot(
     val dnsEvents by viewModel.dnsEvents.collectAsState()
     val appSummaries by viewModel.appSummaries.collectAsState()
     val vpnProfiles by viewModel.vpnProfiles.collectAsState()
+    val subscriptions by viewModel.subscriptions.collectAsState()
+    val testingProfileIds by viewModel.testingProfileIds.collectAsState()
+    val batchTestProgress by viewModel.batchTestProgress.collectAsState()
+    val updatingSubIds by viewModel.updatingSubIds.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
     val protocolFilter by viewModel.protocolFilter.collectAsState()
     val appFilterLabel by viewModel.appFilterLabel.collectAsState()
@@ -197,6 +203,54 @@ private fun GateWatchRoot(
             scope.launch {
                 snackbarHostState.showSnackbar(context.getString(R.string.home_vpn_denied))
             }
+        }
+    }
+
+    val qrScanLauncher = rememberLauncherForActivityResult(
+        contract = ScanContract()
+    ) { result ->
+        val scanned = result.contents?.trim().orEmpty()
+        if (scanned.isNotEmpty()) {
+            viewModel.importProfilesFromText(scanned) { count ->
+                scope.launch {
+                    val msg = if (count > 0) {
+                        context.getString(R.string.servers_qr_imported)
+                    } else {
+                        context.getString(R.string.servers_import_failed)
+                    }
+                    snackbarHostState.showSnackbar(msg)
+                }
+            }
+        }
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            val opts = ScanOptions().apply {
+                setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                setBeepEnabled(false)
+                setOrientationLocked(false)
+            }
+            qrScanLauncher.launch(opts)
+        } else {
+            scope.launch {
+                snackbarHostState.showSnackbar(context.getString(R.string.servers_camera_denied))
+            }
+        }
+    }
+
+    fun launchQrScanner() {
+        if (ContextCompat.checkSelfPermission(activity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            val opts = ScanOptions().apply {
+                setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                setBeepEnabled(false)
+                setOrientationLocked(false)
+            }
+            qrScanLauncher.launch(opts)
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
         }
     }
 
@@ -451,7 +505,12 @@ private fun GateWatchRoot(
 
                 NavTab.SERVERS -> ServersScreen(
                     profiles = vpnProfiles,
+                    subscriptions = subscriptions,
                     activeProfileId = settings.activeProfileId,
+                    testingProfileIds = testingProfileIds,
+                    batchTestProgress = batchTestProgress,
+                    updatingSubIds = updatingSubIds,
+                    settings = settings,
                     onSelectProfile = { profile ->
                         viewModel.selectVpnProfile(profile.id)
                         if (settings.proxyMode != ProxyMode.BUILTIN_XRAY) {
@@ -476,11 +535,64 @@ private fun GateWatchRoot(
                             }
                         }
                     },
+                    onScanQr = ::launchQrScanner,
+                    onTestOneDelay = viewModel::testProfileDelay,
+                    onTestAllDelay = viewModel::testAllProfilesDelay,
+                    onRemoveFailed = {
+                        viewModel.removeFailedProfiles { removed ->
+                            scope.launch {
+                                snackbarHostState.showSnackbar(
+                                    context.getString(R.string.servers_removed_failed_count, removed)
+                                )
+                            }
+                        }
+                    },
                     onRenameProfile = viewModel::renameVpnProfile,
                     onDeleteProfile = { profile ->
                         viewModel.deleteVpnProfile(profile) {
                             scope.launch {
                                 snackbarHostState.showSnackbar(context.getString(R.string.servers_deleted))
+                            }
+                        }
+                    },
+                    onCopyMessage = {
+                        scope.launch {
+                            snackbarHostState.showSnackbar(context.getString(R.string.servers_copied))
+                        }
+                    },
+                    onSaveSubscription = { existing, name, url, ua ->
+                        viewModel.addOrUpdateSubscription(existing, name, url, ua) { res ->
+                            scope.launch {
+                                val msg = res.fold(
+                                    onSuccess = { cnt -> context.getString(R.string.subs_updated_count, name.ifBlank { "Subscription" }, cnt) },
+                                    onFailure = { err -> context.getString(R.string.subs_update_failed, err.message ?: "error") }
+                                )
+                                snackbarHostState.showSnackbar(msg)
+                            }
+                        }
+                    },
+                    onUpdateSubscription = { sub ->
+                        viewModel.updateSubscription(sub) { res ->
+                            scope.launch {
+                                val msg = res.fold(
+                                    onSuccess = { cnt -> context.getString(R.string.subs_updated_count, sub.name, cnt) },
+                                    onFailure = { err -> context.getString(R.string.subs_update_failed, err.message ?: "error") }
+                                )
+                                snackbarHostState.showSnackbar(msg)
+                            }
+                        }
+                    },
+                    onUpdateAllSubscriptions = {
+                        viewModel.updateAllSubscriptions { ok, fail ->
+                            scope.launch {
+                                snackbarHostState.showSnackbar("Updated: $ok · Failed: $fail")
+                            }
+                        }
+                    },
+                    onDeleteSubscription = { sub ->
+                        viewModel.deleteSubscription(sub) {
+                            scope.launch {
+                                snackbarHostState.showSnackbar(context.getString(R.string.subs_deleted))
                             }
                         }
                     }

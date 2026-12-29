@@ -4,12 +4,14 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.service.quicksettings.TileService
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.mskashef.gatewatch.GateWatchApp
@@ -258,6 +260,7 @@ class GateWatchVpnService : VpnService() {
                 activeProfileName = activeProfile?.name
             )
         }
+        requestTileRefresh()
 
         val engineProxyHost = if (upstreamEnabled) upstreamHost else if (mitmPort > 0) "127.0.0.1" else null
         val engineProxyPort = if (upstreamEnabled) upstreamPort else mitmPort
@@ -312,6 +315,10 @@ class GateWatchVpnService : VpnService() {
                     null
                 }
                 VpnStatusBus.resetStopped(err)
+                requestTileRefresh()
+                if (err != null) {
+                    postUnexpectedStopAlert(localizedCtx, err)
+                }
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
@@ -411,10 +418,52 @@ class GateWatchVpnService : VpnService() {
             .build()
     }
 
+    private fun requestTileRefresh() {
+        runCatching {
+            TileService.requestListeningState(
+                applicationContext,
+                ComponentName(applicationContext, GateWatchTileService::class.java)
+            )
+        }
+    }
+
+    private fun postUnexpectedStopAlert(context: Context, reason: String) {
+        runCatching {
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val alertChannel = NotificationChannel(
+                ALERT_CHANNEL_ID,
+                context.getString(R.string.notif_alert_channel_name),
+                NotificationManager.IMPORTANCE_HIGH
+            )
+            manager.createNotificationChannel(alertChannel)
+
+            val openIntent = Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val openPending = PendingIntent.getActivity(
+                this,
+                2,
+                openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val alert = NotificationCompat.Builder(context, ALERT_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_gatewatch)
+                .setContentTitle(context.getString(R.string.notif_unexpected_stop_title))
+                .setContentText(reason)
+                .setAutoCancel(true)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setContentIntent(openPending)
+                .build()
+            manager.notify(ALERT_NOTIFICATION_ID, alert)
+        }
+    }
+
     companion object {
         private const val TAG = "GateWatchVpnService"
         private const val CHANNEL_ID = "gatewatch_vpn"
+        private const val ALERT_CHANNEL_ID = "gatewatch_alerts"
         private const val NOTIFICATION_ID = 1001
+        private const val ALERT_NOTIFICATION_ID = 1002
         private const val VPN_MTU = 1500
         private const val VPN_ADDR_V4 = "10.215.173.1"
         private const val VPN_ADDR_V6 = "fd00:215:173::1"

@@ -20,12 +20,19 @@ import com.mskashef.gatewatch.data.FlowEntity
 import com.mskashef.gatewatch.data.FlowStatus
 import com.mskashef.gatewatch.data.HttpExchangeEntity
 import com.mskashef.gatewatch.data.ProxyMode
+import com.mskashef.gatewatch.data.SubscriptionEntity
 import com.mskashef.gatewatch.data.ThemeMode
 import com.mskashef.gatewatch.data.TotalsSummary
 import com.mskashef.gatewatch.data.VpnProfileEntity
 import com.mskashef.gatewatch.inspect.CaInfo
 import com.mskashef.gatewatch.inspect.DomainClassifier
+import com.mskashef.gatewatch.proxy.DelayTester
 import com.mskashef.gatewatch.proxy.ShareLinkParser
+import com.mskashef.gatewatch.proxy.SubscriptionManager
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import com.mskashef.gatewatch.vpn.InstalledAppItem
 import com.mskashef.gatewatch.vpn.VpnRuntimeState
 import com.mskashef.gatewatch.vpn.VpnStatusBus
@@ -127,6 +134,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = emptyList()
     )
+
+    val subscriptions: StateFlow<List<SubscriptionEntity>> = dao.observeSubscriptions().stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
+    private val _testingProfileIds = MutableStateFlow<Set<Long>>(emptySet())
+    val testingProfileIds: StateFlow<Set<Long>> = _testingProfileIds.asStateFlow()
+
+    private val _batchTestProgress = MutableStateFlow<Pair<Int, Int>?>(null)
+    val batchTestProgress: StateFlow<Pair<Int, Int>?> = _batchTestProgress.asStateFlow()
+
+    private val _updatingSubIds = MutableStateFlow<Set<Long>>(emptySet())
+    val updatingSubIds: StateFlow<Set<Long>> = _updatingSubIds.asStateFlow()
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -322,6 +344,198 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (settings.value.activeProfileId == profile.id) {
                 val next = vpnProfiles.value.firstOrNull { it.id != profile.id }?.id ?: 0L
                 settingsStore.setActiveProfileId(next)
+            }
+            onDone()
+        }
+    }
+
+    fun testProfileDelay(profile: VpnProfileEntity) {
+        if (profile.id in _testingProfileIds.value) return
+        viewModelScope.launch {
+            _testingProfileIds.value = _testingProfileIds.value + profile.id
+            val delayMs = DelayTester.measureRealDelay(app, profile.rawConfig)
+            withContext(Dispatchers.IO) { dao.updateProfileDelay(profile.id, delayMs) }
+            _testingProfileIds.value = _testingProfileIds.value - profile.id
+        }
+    }
+
+    fun testAllProfilesDelay() {
+        val list = vpnProfiles.value
+        if (list.isEmpty() || _batchTestProgress.value != null) return
+        viewModelScope.launch {
+            val total = list.size
+            var done = 0
+            _batchTestProgress.value = 0 to total
+            val sem = Semaphore(4)
+            val jobs = list.map { profile ->
+                async(Dispatchers.IO) {
+                    sem.withPermit {
+                        _testingProfileIds.value = _testingProfileIds.value + profile.id
+                        val delayMs = DelayTester.measureRealDelay(app, profile.rawConfig)
+                        dao.updateProfileDelay(profile.id, delayMs)
+                        _testingProfileIds.value = _testingProfileIds.value - profile.id
+                        synchronized(this@MainViewModel) {
+                            done++
+                            _batchTestProgress.value = done to total
+                        }
+                    }
+                }
+            }
+            jobs.awaitAll()
+            _batchTestProgress.value = null
+        }
+    }
+
+    fun removeFailedProfiles(onDone: (Int) -> Unit) {
+        viewModelScope.launch {
+            val removed = withContext(Dispatchers.IO) { dao.deleteFailedProfiles() }
+            if (removed > 0) {
+                val currentActive = settings.value.activeProfileId
+                val stillExists = withContext(Dispatchers.IO) { dao.getProfileById(currentActive) != null }
+                if (!stillExists) {
+                    settingsStore.setActiveProfileId(vpnProfiles.value.firstOrNull()?.id ?: 0L)
+                }
+            }
+            onDone(removed)
+        }
+    }
+
+    fun addOrUpdateSubscription(
+        existing: SubscriptionEntity?,
+        name: String,
+        url: String,
+        userAgent: String,
+        onDone: (Result<Int>) -> Unit
+    ) {
+        val cleanUrl = url.trim()
+        if (cleanUrl.isEmpty()) return
+        viewModelScope.launch {
+            val subId = withContext(Dispatchers.IO) {
+                if (existing == null) {
+                    dao.insertSubscription(
+                        SubscriptionEntity(
+                            name = name.trim().ifBlank { "Subscription" },
+                            url = cleanUrl,
+                            userAgent = userAgent.trim()
+                        )
+                    )
+                } else {
+                    dao.updateSubscription(
+                        existing.copy(
+                            name = name.trim().ifBlank { existing.name },
+                            url = cleanUrl,
+                            userAgent = userAgent.trim()
+                        )
+                    )
+                    existing.id
+                }
+            }
+            val sub = withContext(Dispatchers.IO) { dao.getSubscriptionById(subId) }
+            if (sub != null) {
+                updateSubscription(sub, onDone)
+            }
+        }
+    }
+
+    fun updateSubscription(sub: SubscriptionEntity, onDone: (Result<Int>) -> Unit) {
+        if (sub.id in _updatingSubIds.value) return
+        viewModelScope.launch {
+            _updatingSubIds.value = _updatingSubIds.value + sub.id
+            val res = SubscriptionManager.fetch(sub.url, sub.userAgent)
+            val mappedResult = res.map { fetched ->
+                withContext(Dispatchers.IO) {
+                    val prevActiveId = settings.value.activeProfileId
+                    val prevActiveRaw = dao.getProfileById(prevActiveId)?.rawConfig
+
+                    dao.deleteProfilesBySubscriptionId(sub.id)
+                    var newActiveId = 0L
+                    var firstId = 0L
+                    fetched.configs.forEachIndexed { idx, cfg ->
+                        val entity = cfg.toEntity(sortOrder = idx).copy(subscriptionId = sub.id)
+                        val insertedId = dao.insertProfile(entity)
+                        if (idx == 0) firstId = insertedId
+                        if (prevActiveRaw != null && cfg.rawConfig.trim() == prevActiveRaw.trim()) {
+                            newActiveId = insertedId
+                        }
+                    }
+
+                    val updatedSub = sub.copy(
+                        name = if (sub.name == "Subscription" && !fetched.suggestedTitle.isNullOrBlank()) {
+                            fetched.suggestedTitle
+                        } else sub.name,
+                        uploadBytes = fetched.userInfo.uploadBytes,
+                        downloadBytes = fetched.userInfo.downloadBytes,
+                        totalBytes = fetched.userInfo.totalBytes,
+                        expireAtMs = fetched.userInfo.expireAtMs,
+                        lastUpdatedAt = System.currentTimeMillis(),
+                        nodeCount = fetched.configs.size,
+                        lastError = null
+                    )
+                    dao.updateSubscription(updatedSub)
+
+                    if (newActiveId > 0L) {
+                        settingsStore.setActiveProfileId(newActiveId)
+                    } else if (settings.value.activeProfileId == 0L && firstId > 0L) {
+                        settingsStore.setActiveProfileId(firstId)
+                    }
+                }
+                fetched.configs.size
+            }.onFailure { err ->
+                withContext(Dispatchers.IO) {
+                    dao.updateSubscription(sub.copy(lastError = err.message ?: "Update failed"))
+                }
+            }
+            _updatingSubIds.value = _updatingSubIds.value - sub.id
+            onDone(mappedResult)
+        }
+    }
+
+    fun updateAllSubscriptions(onComplete: (Int, Int) -> Unit) {
+        val list = subscriptions.value.filter { it.enabled }
+        if (list.isEmpty()) return
+        viewModelScope.launch {
+            var ok = 0
+            var fail = 0
+            for (sub in list) {
+                val res = SubscriptionManager.fetch(sub.url, sub.userAgent)
+                if (res.isSuccess) {
+                    val fetched = res.getOrThrow()
+                    withContext(Dispatchers.IO) {
+                        dao.deleteProfilesBySubscriptionId(sub.id)
+                        fetched.configs.forEachIndexed { idx, cfg ->
+                            dao.insertProfile(cfg.toEntity(sortOrder = idx).copy(subscriptionId = sub.id))
+                        }
+                        dao.updateSubscription(
+                            sub.copy(
+                                uploadBytes = fetched.userInfo.uploadBytes,
+                                downloadBytes = fetched.userInfo.downloadBytes,
+                                totalBytes = fetched.userInfo.totalBytes,
+                                expireAtMs = fetched.userInfo.expireAtMs,
+                                lastUpdatedAt = System.currentTimeMillis(),
+                                nodeCount = fetched.configs.size,
+                                lastError = null
+                            )
+                        )
+                    }
+                    ok++
+                } else {
+                    withContext(Dispatchers.IO) {
+                        dao.updateSubscription(
+                            sub.copy(lastError = res.exceptionOrNull()?.message ?: "Update failed")
+                        )
+                    }
+                    fail++
+                }
+            }
+            onComplete(ok, fail)
+        }
+    }
+
+    fun deleteSubscription(sub: SubscriptionEntity, onDone: () -> Unit) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                dao.deleteProfilesBySubscriptionId(sub.id)
+                dao.deleteSubscriptionById(sub.id)
             }
             onDone()
         }

@@ -33,8 +33,12 @@ object XrayConfigBuilder {
                 put("outbounds", JSONArray().put(root))
             }
         }
-        // Always ensure a local SOCKS5 inbound is present for zdtun
-        fullConfig.put("inbounds", JSONArray().put(buildSocksInbound(socksHost, socksPort)))
+        // Always ensure a local SOCKS5 inbound is present for zdtun (unless delay-testing with socksPort <= 0)
+        if (socksPort > 0) {
+            fullConfig.put("inbounds", JSONArray().put(buildSocksInbound(socksHost, socksPort)))
+        } else {
+            fullConfig.remove("inbounds")
+        }
         if (!fullConfig.has("log")) {
             fullConfig.put("log", JSONObject().put("loglevel", "warning"))
         }
@@ -45,7 +49,9 @@ object XrayConfigBuilder {
         val proxyOutbound = buildOutbound(cfg)
         val root = JSONObject().apply {
             put("log", JSONObject().put("loglevel", "warning"))
-            put("inbounds", JSONArray().put(buildSocksInbound(socksHost, socksPort)))
+            if (socksPort > 0) {
+                put("inbounds", JSONArray().put(buildSocksInbound(socksHost, socksPort)))
+            }
             put(
                 "outbounds",
                 JSONArray()
