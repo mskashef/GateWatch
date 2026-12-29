@@ -21,7 +21,7 @@ data class XrayBuildOptions(
 /**
  * Generates an Xray-core v26+ JSON config (flat outbound settings) with optional
  * smart routing (Bypass LAN, Bypass Iran, custom Direct/Proxy/Block rules),
- * split DNS / FakeDNS, TLS Fragment, Mux, and allowInsecure.
+ * split DNS / FakeDNS, TLS Fragment, Mux, and TLS cert pinning (`pinnedPeerCertSha256`).
  */
 object XrayConfigBuilder {
     fun build(
@@ -306,6 +306,7 @@ object XrayConfigBuilder {
     }
 
     private fun migrateLegacyOutboundSettings(outbound: JSONObject) {
+        migrateLegacyTlsSettings(outbound)
         val proto = outbound.optString("protocol").lowercase()
         val settings = outbound.optJSONObject("settings") ?: return
         when (proto) {
@@ -341,6 +342,26 @@ object XrayConfigBuilder {
                     flat.put(k, first.get(k))
                 }
                 outbound.put("settings", flat)
+            }
+        }
+    }
+
+    private fun migrateLegacyTlsSettings(outbound: JSONObject) {
+        val tls = outbound.optJSONObject("streamSettings")?.optJSONObject("tlsSettings") ?: return
+        // Xray-core v26.12.22+ removed `allowInsecure` (rejects configs containing it).
+        tls.remove("allowInsecure")
+        if (tls.has("pinnedPeerCertSha256") && !tls.isNull("pinnedPeerCertSha256")) {
+            val arr = tls.optJSONArray("pinnedPeerCertSha256")
+            val raw = if (arr != null) {
+                (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) }.joinToString(",")
+            } else {
+                tls.optString("pinnedPeerCertSha256")
+            }
+            val normalized = ShareLinkParser.normalizePinnedCertSha256(raw)
+            if (normalized.isNotBlank()) {
+                tls.put("pinnedPeerCertSha256", normalized)
+            } else {
+                tls.remove("pinnedPeerCertSha256")
             }
         }
     }
@@ -420,7 +441,16 @@ object XrayConfigBuilder {
                 val sni = cfg.sni.ifBlank { cfg.host.ifBlank { cfg.address } }
                 if (sni.isNotBlank()) tls.put("serverName", sni)
                 if (cfg.fingerprint.isNotBlank()) tls.put("fingerprint", cfg.fingerprint)
-                if (cfg.allowInsecure || options.allowInsecureGlobal) tls.put("allowInsecure", true)
+                // Xray-core v26.12.22+ removed `allowInsecure` in favor of `pinnedPeerCertSha256` (`pcs`)
+                // and optional `verifyPeerCertByName` (`vcn`).
+                val pinnedSha = ShareLinkParser.normalizePinnedCertSha256(cfg.pinnedPeerCertSha256)
+                if (pinnedSha.isNotBlank()) {
+                    tls.put("pinnedPeerCertSha256", pinnedSha)
+                }
+                val verifyByName = cfg.verifyPeerCertByName.trim()
+                if (verifyByName.isNotBlank()) {
+                    tls.put("verifyPeerCertByName", verifyByName)
+                }
                 if (cfg.alpn.isNotBlank()) {
                     val arr = JSONArray()
                     cfg.alpn.split(',').map { it.trim() }.filter { it.isNotEmpty() }.forEach { arr.put(it) }

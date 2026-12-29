@@ -238,20 +238,6 @@ fun HomeScreen(
                         )
                     }
 
-                    if (active && settings.alwaysOnFirewallMode) {
-                        TextButton(
-                            onClick = onStopServiceCompletely,
-                            enabled = !transitioning,
-                            modifier = Modifier.align(Alignment.CenterHorizontally)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.home_stop_service_completely),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color.White.copy(alpha = 0.85f)
-                            )
-                        }
-                    }
-
                     // Clean 3-way routing mode selector
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -294,6 +280,53 @@ fun HomeScreen(
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        // Sleek destructive-tinted pill below hero card to fully stop service when Always-on Firewall is active
+        if (active && settings.alwaysOnFirewallMode) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable(enabled = !transitioning, onClick = onStopServiceCompletely),
+                shape = RoundedCornerShape(16.dp),
+                color = Color(0xFFEF4444).copy(alpha = 0.10f),
+                border = BorderStroke(1.dp, Color(0xFFEF4444).copy(alpha = 0.28f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    IconBadge(
+                        icon = Icons.Rounded.PowerSettingsNew,
+                        color = Color(0xFFEF4444),
+                        size = 34.dp,
+                        iconSize = 18.dp
+                    )
+                    Text(
+                        text = stringResource(R.string.home_stop_service_completely),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFEF4444),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color(0xFFEF4444).copy(alpha = 0.16f)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_stop_short),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFEF4444),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
                     }
                 }
             }

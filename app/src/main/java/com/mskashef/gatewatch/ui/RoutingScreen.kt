@@ -23,7 +23,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
@@ -72,7 +71,6 @@ fun RoutingScreen(
     onSaveDns: (String, String, Boolean) -> Unit,
     onToggleFragment: (Boolean) -> Unit,
     onToggleMux: (Boolean) -> Unit,
-    onToggleAllowInsecure: (Boolean) -> Unit,
     onToggleAllowLan: (Boolean) -> Unit,
     onBack: () -> Unit
 ) {
@@ -241,15 +239,6 @@ fun RoutingScreen(
                     subtitle = stringResource(R.string.routing_mux_desc),
                     checked = settings.muxEnabled,
                     onCheckedChange = onToggleMux
-                )
-                SectionRowDivider()
-                SettingSwitchRow(
-                    icon = Icons.Rounded.Security,
-                    badgeColor = Color(0xFFD32F2F),
-                    title = stringResource(R.string.routing_allow_insecure_title),
-                    subtitle = stringResource(R.string.routing_allow_insecure_desc),
-                    checked = settings.allowInsecureGlobal,
-                    onCheckedChange = onToggleAllowInsecure
                 )
                 SectionRowDivider()
                 SettingSwitchRow(

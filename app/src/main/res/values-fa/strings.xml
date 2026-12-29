@@ -22,13 +22,14 @@
     <string name="notif_text_upstream_active">متصل از طریق پراکسی SOCKS5 خارجی</string>
     <string name="notif_text_builtin_xray">متصل · %1$s</string>
     <string name="notif_alert_channel_name">هشدارهای اتصال</string>
-    <string name="notif_unexpected_stop_title">پایش GateWatch به‌طور غیرمنتظره متوقف شد</string>
+    <string name="notif_unexpected_stop_title">GateWatch VPN به‌طور غیرمنتظره متوقف شد</string>
     <string name="tile_state_on">فعال</string>
     <string name="tile_state_off">خاموش</string>
 
     <!-- Actions -->
-    <string name="action_start">شروع پایش</string>
-    <string name="action_stop">توقف پایش</string>
+    <string name="action_start">اتصال</string>
+    <string name="action_stop">قطع اتصال</string>
+    <string name="action_stop_short">توقف</string>
     <string name="action_back">بازگشت</string>
     <string name="action_clear">پاک‌سازی</string>
     <string name="action_cancel">انصراف</string>
@@ -254,6 +255,11 @@
     <string name="editor_field_fingerprint">Fingerprint (fp)</string>
     <string name="editor_field_alpn">ALPN</string>
     <string name="editor_field_allow_insecure">اجازه به TLS ناامن (allowInsecure)</string>
+    <string name="editor_field_pcs">هش SHA-256 گواهی TLS (pcs)</string>
+    <string name="editor_field_pcs_hint">هش هگز ۶۴ کاراکتری گواهی سرور (جایگزین allowInsecure در Xray نسخه ۲۶ به بعد). علامت : و فاصله خودکار حذف می‌شود.</string>
+    <string name="editor_field_vcn">نام اعتبارسنجی گواهی (vcn)</string>
+    <string name="editor_err_pcs_invalid">هش SHA-256 گواهی باید دقیقاً ۶۴ کاراکتر هگز (۳۲ بایت) باشد.</string>
+    <string name="editor_legacy_allow_insecure_note">این کانفیگ از allowInsecure قدیمی استفاده می‌کرد که در Xray-core v26+ حذف شده است. لطفاً هش pinnedPeerCertSha256 (pcs) سرور را بالا وارد کنید.</string>
     <string name="editor_field_pbk">کلید عمومی (pbk)</string>
     <string name="editor_field_sid">Short ID (sid)</string>
     <string name="editor_field_spx">SpiderX (spx)</string>
@@ -272,6 +278,8 @@
     <string name="subs_reorder_desc">با دکمه‌های بالا/پایین ترتیب را تغییر دهید و سپس ذخیره را بزنید.</string>
     <string name="subs_move_up">انتقال به بالا</string>
     <string name="subs_move_down">انتقال به پایین</string>
+    <string name="subs_all_summary_title">همهٔ اشتراک‌ها (%1$d) · %2$d سرور</string>
+    <string name="subs_all_some_errors">خطا در آپدیت</string>
     <string name="servers_select_fastest">انتخاب سریع‌ترین سرور</string>
     <string name="servers_fastest_selected">انتخاب شد: %1$s (%2$d ms).</string>
     <string name="servers_fastest_already">%1$s همین الان سریع‌ترین سرور فعال است (%2$d ms).</string>

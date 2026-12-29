@@ -31,6 +31,8 @@ data class ParsedProxyConfig(
     val publicKey: String = "",
     val shortId: String = "",
     val spiderX: String = "",
+    val pinnedPeerCertSha256: String = "",
+    val verifyPeerCertByName: String = "",
     val allowInsecure: Boolean = false,
     val rawConfig: String
 ) {
@@ -51,6 +53,36 @@ data class ParsedProxyConfig(
  * Supports: vless://, vmess://, trojan://, ss:// (SIP002 & legacy), and raw Xray JSON.
  */
 object ShareLinkParser {
+    private val HEX_64_REGEX = Regex("^[0-9a-f]{64}$")
+
+    /**
+     * Normalizes one or more comma/semicolon-separated SHA-256 certificate fingerprints
+     * into lowercase raw hex (stripping colons and whitespace) for Xray-core v26+ (`pcs`).
+     */
+    fun normalizePinnedCertSha256(raw: String): String {
+        if (raw.isBlank()) return ""
+        return raw.split(',', ';')
+            .map { entry ->
+                entry.trim()
+                    .replace(":", "")
+                    .replace(" ", "")
+                    .replace("\t", "")
+                    .replace("-", "")
+                    .lowercase()
+            }
+            .filter { it.isNotEmpty() }
+            .joinToString(",")
+    }
+
+    /**
+     * Returns true when [raw] is blank (optional) or every entry normalizes to exactly 64 hex chars.
+     */
+    fun isValidPinnedCertSha256(raw: String): Boolean {
+        val normalized = normalizePinnedCertSha256(raw)
+        if (normalized.isEmpty()) return true
+        return normalized.split(',').all { HEX_64_REGEX.matches(it) }
+    }
+
     fun parse(input: String): Result<ParsedProxyConfig> = runCatching {
         val raw = input.trim()
         require(raw.isNotEmpty()) { "Empty config" }
@@ -118,6 +150,10 @@ object ShareLinkParser {
             publicKey = params["pbk"] ?: "",
             shortId = params["sid"] ?: "",
             spiderX = params["spx"] ?: "",
+            pinnedPeerCertSha256 = normalizePinnedCertSha256(
+                params["pcs"] ?: params["pinnedPeerCertSha256"] ?: ""
+            ),
+            verifyPeerCertByName = (params["vcn"] ?: params["verifyPeerCertByName"] ?: "").trim(),
             allowInsecure = params["allowInsecure"] == "1" || params["allowInsecure"].equals("true", true),
             rawConfig = raw
         )
@@ -157,6 +193,12 @@ object ShareLinkParser {
             sni = obj.optString("sni", ""),
             fingerprint = obj.optString("fp", ""),
             alpn = obj.optString("alpn", ""),
+            pinnedPeerCertSha256 = normalizePinnedCertSha256(
+                obj.optString("pcs").ifBlank { obj.optString("pinnedPeerCertSha256") }
+            ),
+            verifyPeerCertByName = obj.optString("vcn")
+                .ifBlank { obj.optString("verifyPeerCertByName") }
+                .trim(),
             allowInsecure = obj.optBoolean("allowInsecure", false) || obj.optString("insecure") == "1",
             rawConfig = raw
         )
@@ -433,6 +475,8 @@ object ShareLinkParser {
             var publicKey = ""
             var shortId = ""
             var spiderX = ""
+            var pinnedPeerCertSha256 = ""
+            var verifyPeerCertByName = ""
             var allowInsecure = false
 
             when (security) {
@@ -440,6 +484,10 @@ object ShareLinkParser {
                     val tls = stream?.optJSONObject("tlsSettings")
                     sni = tls?.optString("serverName").orEmpty()
                     fingerprint = tls?.optString("fingerprint").orEmpty()
+                    pinnedPeerCertSha256 = normalizePinnedCertSha256(
+                        readStringOrArray(tls, "pinnedPeerCertSha256")
+                    )
+                    verifyPeerCertByName = readStringOrArray(tls, "verifyPeerCertByName").trim()
                     allowInsecure = tls?.optBoolean("allowInsecure", false) ?: false
                     val alpnArr = tls?.optJSONArray("alpn")
                     if (alpnArr != null && alpnArr.length() > 0) {
@@ -491,6 +539,8 @@ object ShareLinkParser {
                 publicKey = publicKey,
                 shortId = shortId,
                 spiderX = spiderX,
+                pinnedPeerCertSha256 = pinnedPeerCertSha256,
+                verifyPeerCertByName = verifyPeerCertByName,
                 allowInsecure = allowInsecure,
                 rawConfig = trimmed
             )
@@ -545,7 +595,9 @@ object ShareLinkParser {
                         if (cfg.sni.isNotBlank()) params["sni"] = cfg.sni.trim()
                         if (cfg.fingerprint.isNotBlank()) params["fp"] = cfg.fingerprint.trim()
                         if (cfg.alpn.isNotBlank()) params["alpn"] = cfg.alpn.trim()
-                        if (cfg.allowInsecure) params["allowInsecure"] = "1"
+                        val pcs = normalizePinnedCertSha256(cfg.pinnedPeerCertSha256)
+                        if (pcs.isNotBlank()) params["pcs"] = pcs
+                        if (cfg.verifyPeerCertByName.isNotBlank()) params["vcn"] = cfg.verifyPeerCertByName.trim()
                     }
 
                     "reality" -> {
@@ -580,7 +632,9 @@ object ShareLinkParser {
                         if (cfg.sni.isNotBlank()) put("sni", cfg.sni.trim())
                         if (cfg.fingerprint.isNotBlank()) put("fp", cfg.fingerprint.trim())
                         if (cfg.alpn.isNotBlank()) put("alpn", cfg.alpn.trim())
-                        if (cfg.allowInsecure) put("allowInsecure", true)
+                        val pcs = normalizePinnedCertSha256(cfg.pinnedPeerCertSha256)
+                        if (pcs.isNotBlank()) put("pcs", pcs)
+                        if (cfg.verifyPeerCertByName.isNotBlank()) put("vcn", cfg.verifyPeerCertByName.trim())
                     }
                 }
                 val b64 = Base64.getEncoder().encodeToString(obj.toString().toByteArray(StandardCharsets.UTF_8))
@@ -596,6 +650,17 @@ object ShareLinkParser {
 
             else -> cfg.rawConfig
         }
+    }
+
+    private fun readStringOrArray(obj: JSONObject?, key: String): String {
+        if (obj == null || !obj.has(key) || obj.isNull(key)) return ""
+        val arr = obj.optJSONArray(key)
+        if (arr != null) {
+            return (0 until arr.length())
+                .mapNotNull { arr.optString(it).takeIf(String::isNotBlank) }
+                .joinToString(",")
+        }
+        return obj.optString(key).orEmpty()
     }
 
     private fun formatHostForUri(host: String): String {

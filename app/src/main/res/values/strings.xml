@@ -27,8 +27,9 @@
     <string name="tile_state_off">Stopped</string>
 
     <!-- Actions -->
-    <string name="action_start">Start monitoring</string>
-    <string name="action_stop">Stop monitoring</string>
+    <string name="action_start">Connect</string>
+    <string name="action_stop">Disconnect</string>
+    <string name="action_stop_short">Stop</string>
     <string name="action_back">Back</string>
     <string name="action_clear">Clear</string>
     <string name="action_cancel">Cancel</string>
@@ -254,6 +255,11 @@
     <string name="editor_field_fingerprint">Fingerprint (fp)</string>
     <string name="editor_field_alpn">ALPN</string>
     <string name="editor_field_allow_insecure">Allow insecure TLS</string>
+    <string name="editor_field_pcs">Pinned peer cert SHA-256 (pcs)</string>
+    <string name="editor_field_pcs_hint">Optional 64-char hex certificate hash (replaces allowInsecure in Xray v26+). Colons and spaces are stripped automatically.</string>
+    <string name="editor_field_vcn">Verify peer cert by name (vcn)</string>
+    <string name="editor_err_pcs_invalid">Pinned peer cert SHA-256 must be 64 hex characters (32 bytes).</string>
+    <string name="editor_legacy_allow_insecure_note">This config used legacy allowInsecure, which Xray-core v26+ removed. Enter its pinnedPeerCertSha256 (pcs) hash above instead.</string>
     <string name="editor_field_pbk">Public key (pbk)</string>
     <string name="editor_field_sid">Short ID (sid)</string>
     <string name="editor_field_spx">SpiderX (spx)</string>
@@ -272,6 +278,8 @@
     <string name="subs_reorder_desc">Move subscriptions up or down, then tap Save.</string>
     <string name="subs_move_up">Move up</string>
     <string name="subs_move_down">Move down</string>
+    <string name="subs_all_summary_title">All subscriptions (%1$d) · %2$d servers</string>
+    <string name="subs_all_some_errors">Update error</string>
     <string name="servers_select_fastest">Select fastest server</string>
     <string name="servers_fastest_selected">Selected %1$s (%2$d ms).</string>
     <string name="servers_fastest_already">%1$s is already the fastest active server (%2$d ms).</string>

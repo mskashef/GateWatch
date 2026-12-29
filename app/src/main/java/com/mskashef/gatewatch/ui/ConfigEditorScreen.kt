@@ -109,6 +109,8 @@ private data class ConfigFormState(
     val publicKey: String = "",
     val shortId: String = "",
     val spiderX: String = "",
+    val pinnedPeerCertSha256: String = "",
+    val verifyPeerCertByName: String = "",
     val allowInsecure: Boolean = false
 ) {
     fun toParsedConfig(): ParsedProxyConfig = ParsedProxyConfig(
@@ -133,7 +135,9 @@ private data class ConfigFormState(
         publicKey = publicKey.trim(),
         shortId = shortId.trim(),
         spiderX = spiderX.trim(),
-        allowInsecure = allowInsecure,
+        pinnedPeerCertSha256 = ShareLinkParser.normalizePinnedCertSha256(pinnedPeerCertSha256),
+        verifyPeerCertByName = verifyPeerCertByName.trim(),
+        allowInsecure = false,
         rawConfig = ""
     )
 
@@ -160,6 +164,8 @@ private data class ConfigFormState(
             publicKey = cfg.publicKey,
             shortId = cfg.shortId,
             spiderX = cfg.spiderX,
+            pinnedPeerCertSha256 = cfg.pinnedPeerCertSha256,
+            verifyPeerCertByName = cfg.verifyPeerCertByName,
             allowInsecure = cfg.allowInsecure
         )
     }
@@ -248,6 +254,7 @@ fun ConfigEditorScreen(
     val errMissingAuth = stringResource(R.string.editor_err_auth)
     val errMissingPubKey = stringResource(R.string.editor_err_reality_pbk)
     val errMissingMethod = stringResource(R.string.editor_err_ss_method)
+    val errInvalidPcs = stringResource(R.string.editor_err_pcs_invalid)
     val errFormUnavailable = stringResource(R.string.editor_form_unavailable)
 
     fun updateForm(clearError: Boolean = false, transform: (ConfigFormState) -> ConfigFormState) {
@@ -264,6 +271,12 @@ fun ConfigEditorScreen(
         if (form.protocol == ProfileProtocol.SHADOWSOCKS && form.method.trim().isEmpty()) return errMissingMethod
         if (form.protocol != ProfileProtocol.SHADOWSOCKS && form.security == "reality" && form.publicKey.trim().isEmpty()) {
             return errMissingPubKey
+        }
+        if (form.protocol != ProfileProtocol.SHADOWSOCKS &&
+            form.security == "tls" &&
+            !ShareLinkParser.isValidPinnedCertSha256(form.pinnedPeerCertSha256)
+        ) {
+            return errInvalidPcs
         }
         return null
     }
@@ -861,18 +874,30 @@ private fun ConfigFormBody(
                         placeholder = "h2,http/1.1",
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    LtrTextField(
+                        value = form.pinnedPeerCertSha256,
+                        onValueChange = { v -> onUpdate(true) { it.copy(pinnedPeerCertSha256 = v) } },
+                        label = stringResource(R.string.editor_field_pcs),
+                        placeholder = "64-char SHA-256 hex (optional)",
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        text = stringResource(R.string.editor_field_pcs_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    LtrTextField(
+                        value = form.verifyPeerCertByName,
+                        onValueChange = { v -> onUpdate(false) { it.copy(verifyPeerCertByName = v) } },
+                        label = stringResource(R.string.editor_field_vcn),
+                        placeholder = "example.com",
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (form.allowInsecure && form.pinnedPeerCertSha256.isBlank()) {
                         Text(
-                            text = stringResource(R.string.editor_field_allow_insecure),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Switch(
-                            checked = form.allowInsecure,
-                            onCheckedChange = { v -> onUpdate(false) { it.copy(allowInsecure = v) } }
+                            text = stringResource(R.string.editor_legacy_allow_insecure_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
                         )
                     }
                 }

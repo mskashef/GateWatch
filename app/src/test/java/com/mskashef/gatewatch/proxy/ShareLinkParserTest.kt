@@ -145,7 +145,8 @@ class ShareLinkParserTest {
             security = "tls",
             sni = "cdn.example.org",
             alpn = "h2,http/1.1",
-            allowInsecure = true,
+            pinnedPeerCertSha256 = "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99",
+            verifyPeerCertByName = "verify.example.org",
             rawConfig = ""
         )
         val vmessParsed = ShareLinkParser.parse(ShareLinkParser.toShareLink(vmess)).getOrThrow()
@@ -154,7 +155,12 @@ class ShareLinkParserTest {
         assertEquals("aes-128-gcm", vmessParsed.method)
         assertEquals("/ws", vmessParsed.path)
         assertEquals("cdn.example.org", vmessParsed.sni)
-        assertEquals(true, vmessParsed.allowInsecure)
+        assertEquals(
+            "aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899",
+            vmessParsed.pinnedPeerCertSha256
+        )
+        assertEquals("verify.example.org", vmessParsed.verifyPeerCertByName)
+        assertEquals(false, vmessParsed.allowInsecure)
 
         val trojan = ParsedProxyConfig(
             name = "TR gRPC",
@@ -277,5 +283,27 @@ class ShareLinkParserTest {
             }
         """.trimIndent()
         assertNull(ShareLinkParser.extractFormConfig(complexMultiProxy))
+    }
+
+    @Test
+    fun parsesAndValidatesPinnedCertSha256AndVerifyName() {
+        val upperColonHash = "01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF"
+        val expectedHex = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        assertTrue(ShareLinkParser.isValidPinnedCertSha256(""))
+        assertTrue(ShareLinkParser.isValidPinnedCertSha256(upperColonHash))
+        assertTrue(!ShareLinkParser.isValidPinnedCertSha256("abcd"))
+        assertTrue(!ShareLinkParser.isValidPinnedCertSha256("z".repeat(64)))
+
+        val link = "vless://11111111-2222-3333-4444-555555555555@example.com:443" +
+            "?encryption=none&security=tls&sni=example.com&pcs=$upperColonHash&vcn=alt.example.com&allowInsecure=1#Pinned"
+        val parsed = ShareLinkParser.parse(link).getOrThrow()
+        assertEquals(expectedHex, parsed.pinnedPeerCertSha256)
+        assertEquals("alt.example.com", parsed.verifyPeerCertByName)
+        assertEquals(true, parsed.allowInsecure)
+
+        val serialized = ShareLinkParser.toShareLink(parsed)
+        assertTrue(serialized.contains("pcs=$expectedHex"))
+        assertTrue(serialized.contains("vcn=alt.example.com"))
+        assertTrue(!serialized.contains("allowInsecure"))
     }
 }

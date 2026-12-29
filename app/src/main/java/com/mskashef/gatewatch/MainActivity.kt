@@ -49,6 +49,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -127,6 +129,24 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val settings by viewModel.settings.collectAsState()
+            val baseConfig = LocalConfiguration.current
+            // Wrap this Activity in a ContextWrapper overriding getResources()/getAssets() instead
+            // of calling createConfigurationContext() directly or Activity.recreate().
+            // - Avoids Activity.recreate() so MIUI/HyperOS never drops window focus (frontWin:<null> ANR).
+            // - Keeps MainActivity in the ContextWrapper chain so rememberLauncherForActivityResult
+            //   and BackHandler resolve ActivityResultRegistryOwner / OnBackPressedDispatcherOwner.
+            val localizedResources = remember(settings.language, baseConfig) {
+                LocaleManager.wrapContext(this@MainActivity, settings.language).resources
+            }
+            val localizedContext = remember(localizedResources) {
+                object : android.content.ContextWrapper(this@MainActivity) {
+                    override fun getResources(): android.content.res.Resources = localizedResources
+                    override fun getAssets(): android.content.res.AssetManager = localizedResources.assets
+                }
+            }
+            val localizedConfig = remember(localizedResources) {
+                localizedResources.configuration
+            }
             val layoutDirection = if (settings.language == AppLanguage.PERSIAN) {
                 LayoutDirection.Rtl
             } else {
@@ -134,6 +154,8 @@ class MainActivity : ComponentActivity() {
             }
 
             CompositionLocalProvider(
+                LocalContext provides localizedContext,
+                LocalConfiguration provides localizedConfig,
                 LocalLayoutDirection provides layoutDirection
             ) {
                 GateWatchTheme(
@@ -145,7 +167,6 @@ class MainActivity : ComponentActivity() {
                         viewModel = viewModel,
                         onLanguageChanged = { lang ->
                             viewModel.setLanguage(lang)
-                            recreate()
                         }
                     )
                 }
@@ -204,7 +225,7 @@ private fun GateWatchRoot(
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val context: Context = activity
+    val context: Context = LocalContext.current
 
     val vpnPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -500,10 +521,6 @@ private fun GateWatchRoot(
             },
             onToggleMux = {
                 viewModel.setMuxEnabled(it)
-                restartIfXrayRunning()
-            },
-            onToggleAllowInsecure = {
-                viewModel.setAllowInsecureGlobal(it)
                 restartIfXrayRunning()
             },
             onToggleAllowLan = {

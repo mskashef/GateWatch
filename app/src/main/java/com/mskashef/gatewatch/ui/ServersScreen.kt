@@ -183,6 +183,12 @@ fun ServersScreen(
     val manualProfiles = remember(profiles, sortMode) {
         sortList(profiles.filter { it.subscriptionId == null })
     }
+    val allProfilesSorted = remember(profiles, sortMode) {
+        sortList(profiles)
+    }
+    val subNamesMap = remember(subscriptions) {
+        subscriptions.associate { it.id to it.name }
+    }
     val subProfilesMap = remember(profiles, subscriptions, sortMode) {
         subscriptions.associate { sub ->
             sub.id to sortList(profiles.filter { it.subscriptionId == sub.id })
@@ -194,28 +200,33 @@ fun ServersScreen(
         else -> subscriptions.filter { it.id == effectiveGroupId }
     }
 
-    LaunchedEffect(pendingScrollProfileId, effectiveGroupId, manualProfiles, subsToShow) {
+    LaunchedEffect(pendingScrollProfileId, effectiveGroupId, allProfilesSorted, manualProfiles, subsToShow) {
         val targetId = pendingScrollProfileId ?: return@LaunchedEffect
         var idx = 0
         var found = -1
-        if ((effectiveGroupId == GROUP_ALL || effectiveGroupId == GROUP_MANUAL) && manualProfiles.isNotEmpty()) {
-            val pos = manualProfiles.indexOfFirst { it.id == targetId }
-            if (pos >= 0) {
-                found = idx + pos
-            } else {
-                idx += manualProfiles.size
+        when (effectiveGroupId) {
+            GROUP_ALL -> {
+                if (subscriptions.isNotEmpty()) idx++ // AllSubscriptionsSummaryCard
+                val pos = allProfilesSorted.indexOfFirst { it.id == targetId }
+                if (pos >= 0) found = idx + pos
             }
-        }
-        if (found < 0) {
-            for (sub in subsToShow) {
-                idx++ // SubscriptionBannerCard
-                val nodes = subProfilesMap[sub.id].orEmpty()
-                val pos = nodes.indexOfFirst { it.id == targetId }
-                if (pos >= 0) {
-                    found = idx + pos
-                    break
+
+            GROUP_MANUAL -> {
+                val pos = manualProfiles.indexOfFirst { it.id == targetId }
+                if (pos >= 0) found = pos
+            }
+
+            else -> {
+                for (sub in subsToShow) {
+                    idx++ // SubscriptionBannerCard
+                    val nodes = subProfilesMap[sub.id].orEmpty()
+                    val pos = nodes.indexOfFirst { it.id == targetId }
+                    if (pos >= 0) {
+                        found = idx + pos
+                        break
+                    }
+                    idx += nodes.size
                 }
-                idx += nodes.size
             }
         }
         if (found >= 0) {
@@ -511,51 +522,81 @@ fun ServersScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
-                    // Show manual profiles when All or Manual is selected
-                    if ((effectiveGroupId == GROUP_ALL || effectiveGroupId == GROUP_MANUAL) && manualProfiles.isNotEmpty()) {
-                        items(manualProfiles, key = { "p:${it.id}" }) { profile ->
-                            SignatureServerCard(
-                                profile = profile,
-                                selected = profile.id == activeProfileId,
-                                isTesting = profile.id in testingProfileIds,
-                                onSelect = { onSelectProfile(profile) },
-                                onTestDelay = { onTestOneDelay(profile) },
-                                onEdit = { onEditConfig(profile) },
-                                onShareQr = { qrTarget = profile },
-                                onDelete = { onDeleteProfile(profile) }
-                            )
+                    when (effectiveGroupId) {
+                        GROUP_ALL -> {
+                            // Single aggregated subscription summary card so all servers sort cleanly together (e.g. by Ping)
+                            if (subscriptions.isNotEmpty()) {
+                                item(key = "all_subs_summary") {
+                                    AllSubscriptionsSummaryCard(
+                                        subscriptions = subscriptions,
+                                        totalServerCount = profiles.size,
+                                        isUpdatingAny = updatingSubIds.isNotEmpty(),
+                                        onUpdateAll = onUpdateAllSubscriptions,
+                                        onPingAll = onTestAllDelay
+                                    )
+                                }
+                            }
+                            items(allProfilesSorted, key = { "p:${it.id}" }) { profile ->
+                                SignatureServerCard(
+                                    profile = profile,
+                                    selected = profile.id == activeProfileId,
+                                    isTesting = profile.id in testingProfileIds,
+                                    sourceLabel = profile.subscriptionId?.let { subNamesMap[it] },
+                                    onSelect = { onSelectProfile(profile) },
+                                    onTestDelay = { onTestOneDelay(profile) },
+                                    onEdit = { onEditConfig(profile) },
+                                    onShareQr = { qrTarget = profile },
+                                    onDelete = { onDeleteProfile(profile) }
+                                )
+                            }
                         }
-                    }
 
-                    // Show subscription banners + their servers
-                    subsToShow.forEach { sub ->
-                        val nodes = subProfilesMap[sub.id].orEmpty()
-                        item(key = "sub:${sub.id}") {
-                            SubscriptionBannerCard(
-                                sub = sub,
-                                actualCount = nodes.size,
-                                isUpdating = sub.id in updatingSubIds,
-                                onOpenInfo = { infoSubTarget = sub },
-                                onUpdate = { onUpdateSubscription(sub) },
-                                onPingGroup = { onTestSubDelay(sub.id) },
-                                onEdit = {
-                                    editSubTarget = sub
-                                    showSubDialog = true
-                                },
-                                onDelete = { onDeleteSubscription(sub) }
-                            )
+                        GROUP_MANUAL -> {
+                            items(manualProfiles, key = { "p:${it.id}" }) { profile ->
+                                SignatureServerCard(
+                                    profile = profile,
+                                    selected = profile.id == activeProfileId,
+                                    isTesting = profile.id in testingProfileIds,
+                                    onSelect = { onSelectProfile(profile) },
+                                    onTestDelay = { onTestOneDelay(profile) },
+                                    onEdit = { onEditConfig(profile) },
+                                    onShareQr = { qrTarget = profile },
+                                    onDelete = { onDeleteProfile(profile) }
+                                )
+                            }
                         }
-                        items(nodes, key = { "p:${it.id}" }) { profile ->
-                            SignatureServerCard(
-                                profile = profile,
-                                selected = profile.id == activeProfileId,
-                                isTesting = profile.id in testingProfileIds,
-                                onSelect = { onSelectProfile(profile) },
-                                onTestDelay = { onTestOneDelay(profile) },
-                                onEdit = { onEditConfig(profile) },
-                                onShareQr = { qrTarget = profile },
-                                onDelete = { onDeleteProfile(profile) }
-                            )
+
+                        else -> {
+                            subsToShow.forEach { sub ->
+                                val nodes = subProfilesMap[sub.id].orEmpty()
+                                item(key = "sub:${sub.id}") {
+                                    SubscriptionBannerCard(
+                                        sub = sub,
+                                        actualCount = nodes.size,
+                                        isUpdating = sub.id in updatingSubIds,
+                                        onOpenInfo = { infoSubTarget = sub },
+                                        onUpdate = { onUpdateSubscription(sub) },
+                                        onPingGroup = { onTestSubDelay(sub.id) },
+                                        onEdit = {
+                                            editSubTarget = sub
+                                            showSubDialog = true
+                                        },
+                                        onDelete = { onDeleteSubscription(sub) }
+                                    )
+                                }
+                                items(nodes, key = { "p:${it.id}" }) { profile ->
+                                    SignatureServerCard(
+                                        profile = profile,
+                                        selected = profile.id == activeProfileId,
+                                        isTesting = profile.id in testingProfileIds,
+                                        onSelect = { onSelectProfile(profile) },
+                                        onTestDelay = { onTestOneDelay(profile) },
+                                        onEdit = { onEditConfig(profile) },
+                                        onShareQr = { qrTarget = profile },
+                                        onDelete = { onDeleteProfile(profile) }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -673,6 +714,152 @@ private fun GroupPillChip(
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp)
         )
+    }
+}
+
+@Composable
+private fun AllSubscriptionsSummaryCard(
+    subscriptions: List<SubscriptionEntity>,
+    totalServerCount: Int,
+    isUpdatingAny: Boolean,
+    onUpdateAll: () -> Unit,
+    onPingAll: () -> Unit
+) {
+    val totalBytes = subscriptions.filter { it.totalBytes > 0L }.sumOf { it.totalBytes }
+    val usedBytes = subscriptions.filter { it.totalBytes > 0L }
+        .sumOf { (it.uploadBytes + it.downloadBytes).coerceAtLeast(0L) }
+    val remainingBytes = (totalBytes - usedBytes).coerceAtLeast(0L)
+    val progress = if (totalBytes > 0L) (usedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
+    val barColor = when {
+        progress >= 0.90f -> PingRed
+        progress >= 0.75f -> PingAmber
+        else -> AccentCyan
+    }
+    val hasErrors = subscriptions.any { !it.lastError.isNullOrBlank() }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp, bottom = 2.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        tonalElevation = 1.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                IconButton(
+                    onClick = onUpdateAll,
+                    enabled = !isUpdatingAny,
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    if (isUpdatingAny) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = AccentCyan
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = stringResource(R.string.subs_update_all),
+                            tint = AccentCyan,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = stringResource(R.string.subs_all_summary_title, subscriptions.size, totalServerCount),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (totalBytes > 0L) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "${(progress * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = barColor
+                            )
+                        }
+                    }
+                    if (totalBytes > 0L) {
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            color = barColor,
+                            trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .clip(CircleShape)
+                        )
+                    }
+                }
+
+                IconButton(
+                    onClick = onPingAll,
+                    enabled = totalServerCount > 0,
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Speed,
+                        contentDescription = stringResource(R.string.servers_ping_all),
+                        tint = AccentCyan,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+            }
+
+            if (totalBytes > 0L || hasErrors) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (totalBytes > 0L) {
+                        Text(
+                            text = "${Formatters.formatBytes(usedBytes)} / ${Formatters.formatBytes(totalBytes)} · ${stringResource(R.string.subs_remaining, Formatters.formatBytes(remainingBytes))}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (hasErrors) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.subs_all_some_errors),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = PingRed
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1001,6 +1188,7 @@ private fun SignatureServerCard(
     profile: VpnProfileEntity,
     selected: Boolean,
     isTesting: Boolean,
+    sourceLabel: String? = null,
     onSelect: () -> Unit,
     onTestDelay: () -> Unit,
     onEdit: () -> Unit,
@@ -1077,6 +1265,7 @@ private fun SignatureServerCard(
                             append(profile.address)
                             if (profile.port > 0) append(":${profile.port}")
                             if (profile.security != "none") append(" · ${profile.security.uppercase()}")
+                            if (!sourceLabel.isNullOrBlank()) append(" · $sourceLabel")
                             val totalBytes = profile.totalTxBytes + profile.totalRxBytes
                             if (totalBytes > 0L) append(" · ${Formatters.formatBytes(totalBytes)}")
                         },
