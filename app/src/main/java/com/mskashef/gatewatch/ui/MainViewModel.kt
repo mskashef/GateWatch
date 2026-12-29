@@ -359,8 +359,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun testAllProfilesDelay() {
-        val list = vpnProfiles.value
+    fun testAllProfilesDelay() = testProfilesDelayBatch(vpnProfiles.value)
+
+    fun testSubscriptionProfilesDelay(subscriptionId: Long) {
+        val subset = vpnProfiles.value.filter { it.subscriptionId == subscriptionId }
+        testProfilesDelayBatch(subset)
+    }
+
+    private fun testProfilesDelayBatch(list: List<VpnProfileEntity>) {
         if (list.isEmpty() || _batchTestProgress.value != null) return
         viewModelScope.launch {
             val total = list.size

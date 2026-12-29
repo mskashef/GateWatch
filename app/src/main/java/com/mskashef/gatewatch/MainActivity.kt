@@ -507,10 +507,11 @@ private fun GateWatchRoot(
                     profiles = vpnProfiles,
                     subscriptions = subscriptions,
                     activeProfileId = settings.activeProfileId,
+                    isVpnRunning = vpnState.isRunning,
                     testingProfileIds = testingProfileIds,
                     batchTestProgress = batchTestProgress,
                     updatingSubIds = updatingSubIds,
-                    settings = settings,
+                    onStartStop = ::startOrStopVpn,
                     onSelectProfile = { profile ->
                         viewModel.selectVpnProfile(profile.id)
                         if (settings.proxyMode != ProxyMode.BUILTIN_XRAY) {
@@ -538,6 +539,7 @@ private fun GateWatchRoot(
                     onScanQr = ::launchQrScanner,
                     onTestOneDelay = viewModel::testProfileDelay,
                     onTestAllDelay = viewModel::testAllProfilesDelay,
+                    onTestSubDelay = viewModel::testSubscriptionProfilesDelay,
                     onRemoveFailed = {
                         viewModel.removeFailedProfiles { removed ->
                             scope.launch {

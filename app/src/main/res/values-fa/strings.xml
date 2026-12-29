@@ -154,6 +154,15 @@
     <string name="servers_sort_default">ترتیب پیش‌فرض</string>
     <string name="servers_remove_failed">حذف سرورهای ناموفق</string>
     <string name="servers_removed_failed_count">%1$d سرور ناموفق حذف شد.</string>
+    <string name="servers_ping_all">تست همه</string>
+    <string name="servers_sort_label">مرتب‌سازی</string>
+    <string name="servers_sort_name">نام</string>
+    <string name="servers_group_all">همه</string>
+    <string name="servers_group_manual">دستی</string>
+    <string name="servers_days_left">%1$d روز مانده</string>
+    <string name="servers_expired">منقضی شده</string>
+    <string name="servers_add_paste">درج از کلیپ‌بورد</string>
+    <string name="servers_add_link_json">افزودن لینک یا JSON</string>
     <string name="servers_show_qr">نمایش QR</string>
     <string name="servers_copy_link">کپی لینک</string>
     <string name="servers_copied">لینک در کلیپ‌بورد کپی شد.</string>

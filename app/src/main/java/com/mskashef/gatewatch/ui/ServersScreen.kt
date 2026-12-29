@@ -5,12 +5,15 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,35 +22,36 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RssFeed
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -61,36 +65,51 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mskashef.gatewatch.R
-import com.mskashef.gatewatch.core.DateDisplay
 import com.mskashef.gatewatch.core.Formatters
-import com.mskashef.gatewatch.data.AppSettings
-import com.mskashef.gatewatch.data.ProfileProtocol
 import com.mskashef.gatewatch.data.SubscriptionEntity
 import com.mskashef.gatewatch.data.VpnProfileEntity
 import com.mskashef.gatewatch.proxy.QrCodeGenerator
-import com.mskashef.gatewatch.ui.components.MiniPill
+
+private enum class ServerSortMode {
+    DEFAULT,
+    PING,
+    NAME
+}
+
+private const val GROUP_ALL = -1L
+private const val GROUP_MANUAL = 0L
+
+private val AccentCyan = Color(0xFF38BDF8)
+private val AccentTeal = Color(0xFF00BFA5)
+private val PingGreen = Color(0xFF10B981)
+private val PingAmber = Color(0xFFF59E0B)
+private val PingRed = Color(0xFFEF4444)
 
 @Composable
 fun ServersScreen(
     profiles: List<VpnProfileEntity>,
     subscriptions: List<SubscriptionEntity>,
     activeProfileId: Long,
+    isVpnRunning: Boolean,
     testingProfileIds: Set<Long>,
     batchTestProgress: Pair<Int, Int>?,
     updatingSubIds: Set<Long>,
-    settings: AppSettings,
+    onStartStop: () -> Unit,
     onSelectProfile: (VpnProfileEntity) -> Unit,
     onImportRaw: (String) -> Unit,
     onScanQr: () -> Unit,
     onTestOneDelay: (VpnProfileEntity) -> Unit,
     onTestAllDelay: () -> Unit,
+    onTestSubDelay: (Long) -> Unit,
     onRemoveFailed: () -> Unit,
     onRenameProfile: (VpnProfileEntity, String) -> Unit,
     onDeleteProfile: (VpnProfileEntity) -> Unit,
@@ -101,18 +120,31 @@ fun ServersScreen(
     onDeleteSubscription: (SubscriptionEntity) -> Unit
 ) {
     val clipboard = LocalClipboardManager.current
-    var showSubs by remember { mutableStateOf(false) }
-    var sortByDelay by remember { mutableStateOf(false) }
+    var selectedGroupId by remember { mutableStateOf(GROUP_ALL) }
+    var sortMode by remember { mutableStateOf(ServerSortMode.PING) }
+    var sortMenuOpen by remember { mutableStateOf(false) }
+    var addMenuOpen by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
-    var showMenu by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<VpnProfileEntity?>(null) }
     var qrTarget by remember { mutableStateOf<VpnProfileEntity?>(null) }
     var showSubDialog by remember { mutableStateOf(false) }
     var editSubTarget by remember { mutableStateOf<SubscriptionEntity?>(null) }
 
-    val displayedProfiles = remember(profiles, sortByDelay) {
-        if (!sortByDelay) profiles
-        else profiles.sortedWith(
+    // If selected subscription gets deleted, fall back cleanly to All
+    val effectiveGroupId = if (
+        selectedGroupId == GROUP_ALL ||
+        selectedGroupId == GROUP_MANUAL ||
+        subscriptions.any { it.id == selectedGroupId }
+    ) selectedGroupId else GROUP_ALL
+
+    val hasManualProfiles = remember(profiles) {
+        profiles.any { it.subscriptionId == null }
+    }
+
+    fun sortList(list: List<VpnProfileEntity>): List<VpnProfileEntity> = when (sortMode) {
+        ServerSortMode.DEFAULT -> list
+        ServerSortMode.NAME -> list.sortedBy { it.name.lowercase() }
+        ServerSortMode.PING -> list.sortedWith(
             compareBy(
                 {
                     val d = it.lastDelayMs
@@ -127,122 +159,221 @@ fun ServersScreen(
         )
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        // Segmented toggle: Servers | Subscriptions
-        SingleChoiceSegmentedButtonRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 8.dp)
-        ) {
-            SegmentedButton(
-                selected = !showSubs,
-                onClick = { showSubs = false },
-                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
-            ) {
-                Text("${stringResource(R.string.servers_tab_nodes)} (${profiles.size})", maxLines = 1)
-            }
-            SegmentedButton(
-                selected = showSubs,
-                onClick = { showSubs = true },
-                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
-            ) {
-                Text("${stringResource(R.string.servers_tab_subs)} (${subscriptions.size})", maxLines = 1)
-            }
+    val manualProfiles = remember(profiles, sortMode) {
+        sortList(profiles.filter { it.subscriptionId == null })
+    }
+    val subProfilesMap = remember(profiles, subscriptions, sortMode) {
+        subscriptions.associate { sub ->
+            sub.id to sortList(profiles.filter { it.subscriptionId == sub.id })
         }
+    }
 
-        if (!showSubs) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Sleek top toolbar: Sort dropdown | Ping All | QR Scan | + Add menu
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Button(
-                    onClick = {
-                        val clipText = clipboard.getText()?.text.orEmpty()
-                        if (clipText.isNotBlank()) onImportRaw(clipText) else showAddDialog = true
-                    },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(stringResource(R.string.servers_import_clipboard), maxLines = 1)
-                }
-                OutlinedButton(
-                    onClick = onScanQr,
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                ) {
-                    Icon(Icons.Rounded.QrCodeScanner, contentDescription = stringResource(R.string.servers_scan_qr), modifier = Modifier.size(20.dp))
-                }
-                OutlinedButton(
-                    onClick = { showAddDialog = true },
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.servers_add_manual), modifier = Modifier.size(20.dp))
-                }
                 Box {
-                    IconButton(onClick = { showMenu = true }) {
-                        Icon(Icons.Rounded.MoreVert, contentDescription = null)
-                    }
-                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.servers_test_all)) },
-                            leadingIcon = { Icon(Icons.Rounded.Speed, contentDescription = null) },
-                            enabled = profiles.isNotEmpty() && batchTestProgress == null,
-                            onClick = {
-                                showMenu = false
-                                onTestAllDelay()
-                            }
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { sortMenuOpen = true }
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Sort,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
                         )
+                        val sortLabel = when (sortMode) {
+                            ServerSortMode.DEFAULT -> stringResource(R.string.servers_sort_default)
+                            ServerSortMode.PING -> stringResource(R.string.servers_sort_label) + ": Ping"
+                            ServerSortMode.NAME -> stringResource(R.string.servers_sort_name)
+                        }
+                        Text(
+                            text = sortLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Ping") },
+                            onClick = { sortMode = ServerSortMode.PING; sortMenuOpen = false }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.servers_sort_name)) },
+                            onClick = { sortMode = ServerSortMode.NAME; sortMenuOpen = false }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.servers_sort_default)) },
+                            onClick = { sortMode = ServerSortMode.DEFAULT; sortMenuOpen = false }
+                        )
+                        HorizontalDivider()
                         DropdownMenuItem(
                             text = {
                                 Text(
-                                    stringResource(
-                                        if (sortByDelay) R.string.servers_sort_default else R.string.servers_sort_delay
-                                    )
+                                    stringResource(R.string.servers_remove_failed),
+                                    color = PingRed
                                 )
                             },
-                            onClick = {
-                                sortByDelay = !sortByDelay
-                                showMenu = false
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.servers_remove_failed), color = Color(0xFFD32F2F)) },
                             leadingIcon = {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = Color(0xFFD32F2F))
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = PingRed)
                             },
                             onClick = {
-                                showMenu = false
+                                sortMenuOpen = false
                                 onRemoveFailed()
                             }
                         )
                     }
                 }
-            }
 
-            if (batchTestProgress != null) {
+                Spacer(modifier = Modifier.weight(1f))
+
+                // Ping All action
                 Row(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 4.dp),
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(enabled = profiles.isNotEmpty() && batchTestProgress == null) {
+                            if (effectiveGroupId > 0L) onTestSubDelay(effectiveGroupId)
+                            else onTestAllDelay()
+                        }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                    Text(
-                        text = stringResource(R.string.servers_testing_all, batchTestProgress.first, batchTestProgress.second),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
+                    if (batchTestProgress != null) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 2.dp,
+                            color = AccentCyan
+                        )
+                        Text(
+                            text = "${batchTestProgress.first}/${batchTestProgress.second}",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = AccentCyan
+                        )
+                    } else {
+                        Text(
+                            text = stringResource(R.string.servers_ping_all),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = AccentCyan
+                        )
+                    }
+                }
+
+                IconButton(onClick = onScanQr, modifier = Modifier.size(38.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.QrCodeScanner,
+                        contentDescription = stringResource(R.string.servers_scan_qr),
+                        tint = AccentCyan,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                Box {
+                    IconButton(onClick = { addMenuOpen = true }, modifier = Modifier.size(38.dp)) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = stringResource(R.string.servers_add_manual),
+                            tint = AccentCyan,
+                            modifier = Modifier.size(25.dp)
+                        )
+                    }
+                    DropdownMenu(expanded = addMenuOpen, onDismissRequest = { addMenuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.servers_add_paste)) },
+                            leadingIcon = { Icon(Icons.Rounded.ContentPaste, contentDescription = null) },
+                            onClick = {
+                                addMenuOpen = false
+                                val clipText = clipboard.getText()?.text.orEmpty()
+                                if (clipText.isNotBlank()) onImportRaw(clipText) else showAddDialog = true
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.servers_add_link_json)) },
+                            leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                            onClick = {
+                                addMenuOpen = false
+                                showAddDialog = true
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.subs_add)) },
+                            leadingIcon = { Icon(Icons.Rounded.RssFeed, contentDescription = null) },
+                            onClick = {
+                                addMenuOpen = false
+                                editSubTarget = null
+                                showSubDialog = true
+                            }
+                        )
+                        if (subscriptions.isNotEmpty()) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.subs_update_all)) },
+                                leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
+                                onClick = {
+                                    addMenuOpen = false
+                                    onUpdateAllSubscriptions()
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Group / Subscription pill filter strip (All | Manual | Sub1 | Sub2 ...)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                GroupPillChip(
+                    label = stringResource(R.string.servers_group_all),
+                    selected = effectiveGroupId == GROUP_ALL,
+                    onClick = { selectedGroupId = GROUP_ALL }
+                )
+                if (hasManualProfiles) {
+                    GroupPillChip(
+                        label = stringResource(R.string.servers_group_manual),
+                        selected = effectiveGroupId == GROUP_MANUAL,
+                        onClick = { selectedGroupId = GROUP_MANUAL }
+                    )
+                }
+                subscriptions.forEach { sub ->
+                    GroupPillChip(
+                        label = sub.name,
+                        selected = effectiveGroupId == sub.id,
+                        onClick = { selectedGroupId = sub.id }
                     )
                 }
             }
 
-            if (displayedProfiles.isEmpty()) {
+            Spacer(modifier = Modifier.height(4.dp))
+
+            val nothingToShow = when (effectiveGroupId) {
+                GROUP_ALL -> profiles.isEmpty() && subscriptions.isEmpty()
+                GROUP_MANUAL -> manualProfiles.isEmpty()
+                else -> false
+            }
+
+            if (nothingToShow) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -256,8 +387,8 @@ fun ServersScreen(
                         Icon(
                             imageVector = Icons.Rounded.Public,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                            modifier = Modifier.size(48.dp)
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                            modifier = Modifier.size(52.dp)
                         )
                         Text(
                             text = stringResource(R.string.servers_empty_title),
@@ -274,105 +405,86 @@ fun ServersScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    contentPadding = PaddingValues(
+                        start = 14.dp,
+                        end = 14.dp,
+                        top = 4.dp,
+                        bottom = 92.dp // clearance for floating Power FAB
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
-                    items(displayedProfiles, key = { it.id }) { profile ->
-                        ServerCard(
-                            profile = profile,
-                            selected = profile.id == activeProfileId,
-                            isTesting = profile.id in testingProfileIds,
-                            onSelect = { onSelectProfile(profile) },
-                            onTestDelay = { onTestOneDelay(profile) },
-                            onShowQr = { qrTarget = profile },
-                            onCopy = {
-                                clipboard.setText(AnnotatedString(profile.rawConfig))
-                                onCopyMessage()
-                            },
-                            onRename = { renameTarget = profile },
-                            onDelete = { onDeleteProfile(profile) }
-                        )
+                    // Show manual profiles when All or Manual is selected
+                    if ((effectiveGroupId == GROUP_ALL || effectiveGroupId == GROUP_MANUAL) && manualProfiles.isNotEmpty()) {
+                        items(manualProfiles, key = { "p:${it.id}" }) { profile ->
+                            SignatureServerCard(
+                                profile = profile,
+                                selected = profile.id == activeProfileId,
+                                isTesting = profile.id in testingProfileIds,
+                                onSelect = { onSelectProfile(profile) },
+                                onTestDelay = { onTestOneDelay(profile) },
+                                onRename = { renameTarget = profile },
+                                onShareQr = { qrTarget = profile },
+                                onDelete = { onDeleteProfile(profile) }
+                            )
+                        }
                     }
-                    item { Spacer(modifier = Modifier.height(12.dp)) }
-                }
-            }
-        } else {
-            // Subscriptions tab
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Button(
-                    onClick = {
-                        editSubTarget = null
-                        showSubDialog = true
-                    },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(stringResource(R.string.subs_add), maxLines = 1)
-                }
-                OutlinedButton(
-                    onClick = onUpdateAllSubscriptions,
-                    enabled = subscriptions.isNotEmpty() && updatingSubIds.isEmpty(),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(stringResource(R.string.subs_update_all), maxLines = 1)
-                }
-            }
 
-            if (subscriptions.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(32.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.RssFeed,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                            modifier = Modifier.size(48.dp)
-                        )
-                        Text(
-                            text = stringResource(R.string.subs_empty),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    // Show subscription banners + their servers
+                    val subsToShow = when (effectiveGroupId) {
+                        GROUP_ALL -> subscriptions
+                        GROUP_MANUAL -> emptyList()
+                        else -> subscriptions.filter { it.id == effectiveGroupId }
                     }
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    items(subscriptions, key = { it.id }) { sub ->
-                        SubscriptionCard(
-                            sub = sub,
-                            isUpdating = sub.id in updatingSubIds,
-                            settings = settings,
-                            onUpdate = { onUpdateSubscription(sub) },
-                            onEdit = {
-                                editSubTarget = sub
-                                showSubDialog = true
-                            },
-                            onDelete = { onDeleteSubscription(sub) }
-                        )
+                    subsToShow.forEach { sub ->
+                        val nodes = subProfilesMap[sub.id].orEmpty()
+                        item(key = "sub:${sub.id}") {
+                            SubscriptionBannerCard(
+                                sub = sub,
+                                actualCount = nodes.size,
+                                isUpdating = sub.id in updatingSubIds,
+                                onUpdate = { onUpdateSubscription(sub) },
+                                onPingGroup = { onTestSubDelay(sub.id) },
+                                onEdit = {
+                                    editSubTarget = sub
+                                    showSubDialog = true
+                                },
+                                onDelete = { onDeleteSubscription(sub) }
+                            )
+                        }
+                        items(nodes, key = { "p:${it.id}" }) { profile ->
+                            SignatureServerCard(
+                                profile = profile,
+                                selected = profile.id == activeProfileId,
+                                isTesting = profile.id in testingProfileIds,
+                                onSelect = { onSelectProfile(profile) },
+                                onTestDelay = { onTestOneDelay(profile) },
+                                onRename = { renameTarget = profile },
+                                onShareQr = { qrTarget = profile },
+                                onDelete = { onDeleteProfile(profile) }
+                            )
+                        }
                     }
-                    item { Spacer(modifier = Modifier.height(12.dp)) }
                 }
             }
+        }
+
+        // Signature floating Power button in bottom-end corner
+        FloatingActionButton(
+            onClick = onStartStop,
+            shape = CircleShape,
+            containerColor = if (isVpnRunning) AccentTeal else AccentCyan,
+            contentColor = Color(0xFF00242B),
+            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(18.dp)
+                .size(58.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.PowerSettingsNew,
+                contentDescription = stringResource(if (isVpnRunning) R.string.action_stop else R.string.action_start),
+                modifier = Modifier.size(30.dp)
+            )
         }
     }
 
@@ -427,51 +539,248 @@ fun ServersScreen(
 }
 
 @Composable
-private fun ServerCard(
+private fun GroupPillChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        shape = CircleShape,
+        color = if (selected) AccentCyan.copy(alpha = 0.16f) else Color.Transparent,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (selected) AccentCyan else MaterialTheme.colorScheme.outlineVariant
+        )
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) AccentCyan else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp)
+        )
+    }
+}
+
+@Composable
+private fun SubscriptionBannerCard(
+    sub: SubscriptionEntity,
+    actualCount: Int,
+    isUpdating: Boolean,
+    onUpdate: () -> Unit,
+    onPingGroup: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val usedBytes = (sub.uploadBytes + sub.downloadBytes).coerceAtLeast(0L)
+    val daysLeftText = if (sub.expireAtMs > 0L) {
+        val diffDays = ((sub.expireAtMs - System.currentTimeMillis()) / 86_400_000L).toInt()
+        if (diffDays <= 0) stringResource(R.string.servers_expired)
+        else stringResource(R.string.servers_days_left, diffDays)
+    } else null
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        tonalElevation = 1.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                IconButton(
+                    onClick = onUpdate,
+                    enabled = !isUpdating,
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    if (isUpdating) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = AccentCyan
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = stringResource(R.string.subs_update_one),
+                            tint = AccentCyan,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text(
+                        text = "${sub.name} ($actualCount)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (sub.totalBytes > 0L) {
+                        val progress = (usedBytes.toFloat() / sub.totalBytes.toFloat()).coerceIn(0f, 1f)
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            color = AccentCyan,
+                            trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .clip(CircleShape)
+                        )
+                    }
+                }
+
+                IconButton(
+                    onClick = onPingGroup,
+                    enabled = actualCount > 0,
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Speed,
+                        contentDescription = stringResource(R.string.servers_ping_all),
+                        tint = AccentCyan,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+
+                Box {
+                    IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Rounded.MoreVert, contentDescription = null, modifier = Modifier.size(20.dp))
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.subs_update_one)) },
+                            leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
+                            onClick = { menuOpen = false; onUpdate() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.subs_edit_title)) },
+                            leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                            onClick = { menuOpen = false; onEdit() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.action_clear), color = PingRed) },
+                            leadingIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = PingRed) },
+                            onClick = { menuOpen = false; onDelete() }
+                        )
+                    }
+                }
+            }
+
+            if (sub.totalBytes > 0L || daysLeftText != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = if (sub.totalBytes > 0L) {
+                            "${Formatters.formatBytes(usedBytes)} / ${Formatters.formatBytes(sub.totalBytes)}"
+                        } else "",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (daysLeftText != null) {
+                        Text(
+                            text = daysLeftText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            if (!sub.lastError.isNullOrBlank()) {
+                Text(
+                    text = sub.lastError,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = PingRed,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SignatureServerCard(
     profile: VpnProfileEntity,
     selected: Boolean,
     isTesting: Boolean,
     onSelect: () -> Unit,
     onTestDelay: () -> Unit,
-    onShowQr: () -> Unit,
-    onCopy: () -> Unit,
     onRename: () -> Unit,
+    onShareQr: () -> Unit,
     onDelete: () -> Unit
 ) {
-    var menuOpen by remember { mutableStateOf(false) }
-    val protoColor = when (profile.protocol) {
-        ProfileProtocol.VLESS -> Color(0xFF00897B)
-        ProfileProtocol.VMESS -> Color(0xFF1E88E5)
-        ProfileProtocol.TROJAN -> Color(0xFF8E24AA)
-        ProfileProtocol.SHADOWSOCKS -> Color(0xFFF57C00)
-        else -> Color(0xFF546E7A)
+    val cardBg = if (selected) {
+        AccentTeal.copy(alpha = 0.22f)
+    } else {
+        MaterialTheme.colorScheme.surface
     }
+    val stripBg = if (selected) AccentCyan else MaterialTheme.colorScheme.surfaceVariant
+    val stripFg = if (selected) Color(0xFF00242B) else MaterialTheme.colorScheme.onSurfaceVariant
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onSelect),
-        shape = RoundedCornerShape(16.dp),
-        color = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-        } else {
-            MaterialTheme.colorScheme.surface
-        },
-        border = if (selected) {
-            BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary)
-        } else null,
+        shape = RoundedCornerShape(14.dp),
+        color = cardBg,
         tonalElevation = if (selected) 2.dp else 1.dp
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 6.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                .height(IntrinsicSize.Min),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            RadioButton(selected = selected, onClick = onSelect)
+            // Vertical protocol badge strip
+            Box(
+                modifier = Modifier
+                    .width(26.dp)
+                    .fillMaxHeight()
+                    .background(stripBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = profile.protocol.uppercase(),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.6.sp,
+                    color = stripFg,
+                    maxLines = 1,
+                    modifier = Modifier.verticalRotate()
+                )
+            }
+
+            // Main content: Name + endpoint + solid ping badge
             Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
                     text = profile.name,
@@ -480,116 +789,118 @@ private fun ServerCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = if (profile.port > 0) "${profile.address}:${profile.port}" else profile.address,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    MiniPill(
-                        text = profile.protocol,
-                        containerColor = protoColor.copy(alpha = 0.14f),
-                        contentColor = protoColor
-                    )
-                    MiniPill(
-                        text = profile.transport.uppercase(),
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (profile.security != "none") {
-                        val secColor = if (profile.security == "reality") Color(0xFFD81B60) else Color(0xFF00796B)
-                        MiniPill(
-                            text = profile.security.uppercase(),
-                            containerColor = secColor.copy(alpha = 0.14f),
-                            contentColor = secColor
-                        )
-                    }
-                }
-            }
-
-            // Delay pill / test button
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable(enabled = !isTesting, onClick = onTestDelay)
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                when {
-                    isTesting -> CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                    profile.lastDelayMs != null -> {
-                        val delayColor = when {
-                            profile.lastDelayMs <= 0 -> Color(0xFFC62828)
-                            profile.lastDelayMs < 500 -> Color(0xFF2E7D32)
-                            profile.lastDelayMs < 1200 -> Color(0xFFF57C00)
-                            else -> Color(0xFFD84315)
-                        }
-                        MiniPill(
-                            text = if (profile.lastDelayMs > 0) "${profile.lastDelayMs} ms" else "ERR",
-                            containerColor = delayColor.copy(alpha = 0.14f),
-                            contentColor = delayColor
-                        )
-                    }
-                    else -> Icon(
-                        imageVector = Icons.Rounded.Speed,
-                        contentDescription = stringResource(R.string.servers_test_one),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-
-            Box {
-                IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Rounded.MoreVert, contentDescription = null, modifier = Modifier.size(18.dp))
-                }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.servers_test_one)) },
-                        leadingIcon = { Icon(Icons.Rounded.Speed, contentDescription = null) },
-                        onClick = {
-                            menuOpen = false
-                            onTestDelay()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.servers_show_qr)) },
-                        leadingIcon = { Icon(Icons.Rounded.QrCode2, contentDescription = null) },
-                        onClick = {
-                            menuOpen = false
-                            onShowQr()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.servers_copy_link)) },
-                        leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
-                        onClick = {
-                            menuOpen = false
-                            onCopy()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.servers_rename_title)) },
-                        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
-                        onClick = {
-                            menuOpen = false
-                            onRename()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.action_clear), color = Color(0xFFD32F2F)) },
-                        leadingIcon = {
-                            Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = Color(0xFFD32F2F))
+                    Text(
+                        text = buildString {
+                            append(profile.address)
+                            if (profile.port > 0) append(":${profile.port}")
+                            if (profile.security != "none") append(" · ${profile.security.uppercase()}")
                         },
-                        onClick = {
-                            menuOpen = false
-                            onDelete()
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    // Tappable ping badge
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(enabled = !isTesting, onClick = onTestDelay),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        when {
+                            isTesting -> CircularProgressIndicator(
+                                modifier = Modifier
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    .size(14.dp),
+                                strokeWidth = 2.dp,
+                                color = AccentCyan
+                            )
+                            profile.lastDelayMs != null -> {
+                                val badgeColor = when {
+                                    profile.lastDelayMs <= 0 -> PingRed
+                                    profile.lastDelayMs < 500 -> PingGreen
+                                    profile.lastDelayMs < 1200 -> PingAmber
+                                    else -> Color(0xFFEA580C)
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = badgeColor
+                                ) {
+                                    Text(
+                                        text = if (profile.lastDelayMs > 0) "${profile.lastDelayMs} ms" else "ERR",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (badgeColor == PingGreen || badgeColor == PingAmber) {
+                                            Color(0xFF00241A)
+                                        } else Color.White,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            else -> Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Speed,
+                                        contentDescription = stringResource(R.string.servers_test_one),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(11.dp)
+                                    )
+                                    Text(
+                                        text = "Ping",
+                                        fontSize = 10.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                         }
+                    }
+                }
+            }
+
+            // Compact trailing action panel: Edit | Share/QR | Delete
+            Row(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f))
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onRename, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = stringResource(R.string.servers_rename_title),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+                IconButton(onClick = onShareQr, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.Share,
+                        contentDescription = stringResource(R.string.servers_show_qr),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+                IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = stringResource(R.string.action_clear),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(17.dp)
                     )
                 }
             }
@@ -597,114 +908,24 @@ private fun ServerCard(
     }
 }
 
-@Composable
-private fun SubscriptionCard(
-    sub: SubscriptionEntity,
-    isUpdating: Boolean,
-    settings: AppSettings,
-    onUpdate: () -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+/**
+ * Rotates text -90 degrees while swapping layout width/height so it never clips.
+ */
+private fun Modifier.verticalRotate(): Modifier = this.layout { measurable, constraints ->
+    val placeable = measurable.measure(
+        constraints.copy(
+            minWidth = constraints.minHeight,
+            maxWidth = constraints.maxHeight,
+            minHeight = constraints.minWidth,
+            maxHeight = constraints.maxWidth
+        )
+    )
+    layout(placeable.height, placeable.width) {
+        placeable.placeWithLayer(
+            x = -(placeable.width - placeable.height) / 2,
+            y = -(placeable.height - placeable.width) / 2
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = sub.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = stringResource(R.string.subs_nodes_count, sub.nodeCount) +
-                            if (sub.lastUpdatedAt > 0L) {
-                                " · ${DateDisplay.formatDateTime(sub.lastUpdatedAt, settings.language, settings.calendarType, includeSeconds = false)}"
-                            } else {
-                                " · ${stringResource(R.string.subs_never_updated)}"
-                            },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                IconButton(onClick = onUpdate, enabled = !isUpdating, modifier = Modifier.size(36.dp)) {
-                    if (isUpdating) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                    } else {
-                        Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.subs_update_one), modifier = Modifier.size(20.dp))
-                    }
-                }
-                IconButton(onClick = onEdit, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
-                }
-                IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = Color(0xFFD32F2F), modifier = Modifier.size(18.dp))
-                }
-            }
-
-            if (sub.totalBytes > 0L) {
-                val used = (sub.uploadBytes + sub.downloadBytes).coerceAtLeast(0L)
-                val progress = (used.toFloat() / sub.totalBytes.toFloat()).coerceIn(0f, 1f)
-                LinearProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "${Formatters.formatBytes(used)} / ${Formatters.formatBytes(sub.totalBytes)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (sub.expireAtMs > 0L) {
-                        Text(
-                            text = stringResource(
-                                R.string.subs_expires,
-                                DateDisplay.formatDate(sub.expireAtMs, settings.language, settings.calendarType)
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            } else if (sub.expireAtMs > 0L) {
-                Text(
-                    text = stringResource(
-                        R.string.subs_expires,
-                        DateDisplay.formatDate(sub.expireAtMs, settings.language, settings.calendarType)
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            if (!sub.lastError.isNullOrBlank()) {
-                Text(
-                    text = sub.lastError,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFFC62828),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            rotationZ = -90f
         }
     }
 }
