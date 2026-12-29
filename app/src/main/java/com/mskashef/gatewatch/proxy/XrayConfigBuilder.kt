@@ -144,7 +144,7 @@ object XrayConfigBuilder {
         if (options.bypassIran) {
             val domesticObj = JSONObject()
                 .put("address", options.domesticDns.ifBlank { "223.5.5.5" })
-                .put("domains", JSONArray().put("geosite:ir").put("domain:.ir"))
+                .put("domains", JSONArray().put("geosite:category-ir").put("domain:.ir"))
             servers.put(domesticObj)
         }
         return JSONObject()
@@ -233,7 +233,7 @@ object XrayConfigBuilder {
             rules.put(
                 JSONObject()
                     .put("type", "field")
-                    .put("domain", JSONArray().put("geosite:ir").put("domain:.ir"))
+                    .put("domain", JSONArray().put("geosite:category-ir").put("domain:.ir"))
                     .put("outboundTag", "direct")
             )
             rules.put(

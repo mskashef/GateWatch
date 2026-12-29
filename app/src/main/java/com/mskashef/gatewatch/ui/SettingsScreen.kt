@@ -16,7 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AltRoute
+import androidx.compose.material.icons.automirrored.rounded.AltRoute
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DataObject
@@ -165,7 +165,7 @@ fun SettingsScreen(
         // Routing & DNS (Xray)
         SectionCard(title = stringResource(R.string.routing_title)) {
             SettingActionRow(
-                icon = Icons.Rounded.AltRoute,
+                icon = Icons.AutoMirrored.Rounded.AltRoute,
                 badgeColor = Color(0xFF1E88E5),
                 title = stringResource(R.string.routing_title),
                 subtitle = stringResource(R.string.routing_settings_desc),

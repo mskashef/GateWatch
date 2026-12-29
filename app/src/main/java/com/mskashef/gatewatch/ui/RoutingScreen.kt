@@ -16,8 +16,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.AltRoute
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AltRoute
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Dns
@@ -225,7 +225,7 @@ fun RoutingScreen(
 
             SectionCard(title = stringResource(R.string.routing_section_tuning)) {
                 SettingSwitchRow(
-                    icon = Icons.Rounded.AltRoute,
+                    icon = Icons.AutoMirrored.Rounded.AltRoute,
                     badgeColor = Color(0xFF8E24AA),
                     title = stringResource(R.string.routing_fragment_title),
                     subtitle = stringResource(R.string.routing_fragment_desc),

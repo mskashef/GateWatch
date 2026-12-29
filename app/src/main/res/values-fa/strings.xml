@@ -194,7 +194,7 @@
     <string name="routing_bypass_lan">عبور مستقیم شبکهٔ محلی (LAN)</string>
     <string name="routing_bypass_lan_desc">اتصال مستقیم IPهای داخلی (geoip:private)</string>
     <string name="routing_bypass_iran">عبور مستقیم سایت‌ها و IPهای ایران</string>
-    <string name="routing_bypass_iran_desc">عبور مستقیم دامنه‌های .ir و geosite:ir و geoip:ir</string>
+    <string name="routing_bypass_iran_desc">عبور مستقیم دامنه‌های .ir و geosite:category-ir و geoip:ir</string>
     <string name="routing_direct_apps_title">اپ‌های مستقیم (%1$d)</string>
     <string name="routing_direct_apps_desc">این اپ‌ها بدون VPN و مستقیم وصل می‌شوند (هماهنگ با فایروال)</string>
     <string name="routing_section_custom">قوانین سفارشی</string>

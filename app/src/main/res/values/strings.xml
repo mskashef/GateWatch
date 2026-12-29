@@ -194,7 +194,7 @@
     <string name="routing_bypass_lan">Bypass LAN &amp; private IPs</string>
     <string name="routing_bypass_lan_desc">Routes local network directly (geoip:private)</string>
     <string name="routing_bypass_iran">Bypass Iran sites &amp; IPs</string>
-    <string name="routing_bypass_iran_desc">Routes .ir, geosite:ir, and geoip:ir directly</string>
+    <string name="routing_bypass_iran_desc">Routes .ir, geosite:category-ir, and geoip:ir directly</string>
     <string name="routing_direct_apps_title">Direct apps (%1$d)</string>
     <string name="routing_direct_apps_desc">Selected apps bypass VPN directly (3-state with Firewall blocked apps)</string>
     <string name="routing_section_custom">Custom rules</string>

@@ -20,7 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AltRoute
+import androidx.compose.material.icons.automirrored.rounded.AltRoute
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
@@ -358,7 +358,7 @@ fun HomeScreen(
                 if (settings.fakeDnsEnabled) add("FakeDNS")
             }.joinToString(" · ").ifEmpty { stringResource(R.string.routing_all_proxy) }
             SettingActionRow(
-                icon = Icons.Rounded.AltRoute,
+                icon = Icons.AutoMirrored.Rounded.AltRoute,
                 badgeColor = Color(0xFF1E88E5),
                 title = stringResource(R.string.routing_title),
                 subtitle = bypassSummary,

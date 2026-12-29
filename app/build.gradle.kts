@@ -27,8 +27,8 @@ android {
         applicationId = "com.mskashef.gatewatch"
         minSdk = 30
         targetSdk = 35
-        versionCode = 2026122909
-        versionName = "0.8.0"
+        versionCode = 2026122910
+        versionName = "0.8.1"
 
         externalNativeBuild {
             cmake {

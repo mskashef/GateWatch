@@ -23,7 +23,7 @@ class XrayConfigBuilderPhase3Test {
         )
         val json = XrayConfigBuilder.build(link, socksPort = 10818, options = options).getOrThrow()
         assertTrue(json.contains("\"geoip:private\""))
-        assertTrue(json.contains("\"geosite:ir\""))
+        assertTrue(json.contains("\"geosite:category-ir\""))
         assertTrue(json.contains("\"geoip:ir\""))
         assertTrue(json.contains("\"domain:mybank.ir\""))
         assertTrue(json.contains("\"domain:github.com\""))
