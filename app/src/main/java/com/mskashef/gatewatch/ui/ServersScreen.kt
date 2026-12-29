@@ -138,6 +138,7 @@ fun ServersScreen(
     var sortMode by remember { mutableStateOf(ServerSortMode.PING) }
     var sortMenuOpen by remember { mutableStateOf(false) }
     var addMenuOpen by remember { mutableStateOf(false) }
+    var moreMenuOpen by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
     var qrTarget by remember { mutableStateOf<VpnProfileEntity?>(null) }
     var showSubDialog by remember { mutableStateOf(false) }
@@ -186,11 +187,11 @@ fun ServersScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Sleek top toolbar: Sort dropdown | Ping All | QR Scan | + Add menu
+            // Sleek top toolbar: Sort dropdown | Ping All | QR Scan | + Add | ⋮ More
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box {
@@ -238,40 +239,6 @@ fun ServersScreen(
                             text = { Text(stringResource(R.string.servers_sort_default)) },
                             onClick = { sortMode = ServerSortMode.DEFAULT; sortMenuOpen = false }
                         )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.servers_select_fastest)) },
-                            leadingIcon = { Icon(Icons.Rounded.Speed, contentDescription = null, tint = AccentCyan) },
-                            onClick = {
-                                sortMenuOpen = false
-                                onSelectFastest()
-                            }
-                        )
-                        if (subscriptions.size > 1) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.subs_reorder_title)) },
-                                leadingIcon = { Icon(Icons.Rounded.Reorder, contentDescription = null) },
-                                onClick = {
-                                    sortMenuOpen = false
-                                    showReorderSubsDialog = true
-                                }
-                            )
-                        }
-                        HorizontalDivider()
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    stringResource(R.string.servers_remove_failed),
-                                    color = PingRed
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = PingRed)
-                            },
-                            onClick = {
-                                sortMenuOpen = false
-                                onRemoveFailed()
-                            }
-                        )
                     }
                 }
 
@@ -311,22 +278,22 @@ fun ServersScreen(
                     }
                 }
 
-                IconButton(onClick = onScanQr, modifier = Modifier.size(38.dp)) {
+                IconButton(onClick = onScanQr, modifier = Modifier.size(36.dp)) {
                     Icon(
                         imageVector = Icons.Rounded.QrCodeScanner,
                         contentDescription = stringResource(R.string.servers_scan_qr),
                         tint = AccentCyan,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(21.dp)
                     )
                 }
 
                 Box {
-                    IconButton(onClick = { addMenuOpen = true }, modifier = Modifier.size(38.dp)) {
+                    IconButton(onClick = { addMenuOpen = true }, modifier = Modifier.size(36.dp)) {
                         Icon(
                             imageVector = Icons.Rounded.Add,
                             contentDescription = stringResource(R.string.servers_add_manual),
                             tint = AccentCyan,
-                            modifier = Modifier.size(25.dp)
+                            modifier = Modifier.size(24.dp)
                         )
                     }
                     DropdownMenu(expanded = addMenuOpen, onDismissRequest = { addMenuOpen = false }) {
@@ -364,12 +331,33 @@ fun ServersScreen(
                                 showSubDialog = true
                             }
                         )
+                    }
+                }
+
+                Box {
+                    IconButton(onClick = { moreMenuOpen = true }, modifier = Modifier.size(36.dp)) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    DropdownMenu(expanded = moreMenuOpen, onDismissRequest = { moreMenuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.servers_select_fastest)) },
+                            leadingIcon = { Icon(Icons.Rounded.Speed, contentDescription = null, tint = AccentCyan) },
+                            onClick = {
+                                moreMenuOpen = false
+                                onSelectFastest()
+                            }
+                        )
                         if (subscriptions.isNotEmpty()) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.subs_update_all)) },
                                 leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
                                 onClick = {
-                                    addMenuOpen = false
+                                    moreMenuOpen = false
                                     onUpdateAllSubscriptions()
                                 }
                             )
@@ -379,11 +367,27 @@ fun ServersScreen(
                                 text = { Text(stringResource(R.string.subs_reorder_title)) },
                                 leadingIcon = { Icon(Icons.Rounded.Reorder, contentDescription = null) },
                                 onClick = {
-                                    addMenuOpen = false
+                                    moreMenuOpen = false
                                     showReorderSubsDialog = true
                                 }
                             )
                         }
+                        HorizontalDivider()
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    stringResource(R.string.servers_remove_failed),
+                                    color = PingRed
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = PingRed)
+                            },
+                            onClick = {
+                                moreMenuOpen = false
+                                onRemoveFailed()
+                            }
+                        )
                     }
                 }
             }
