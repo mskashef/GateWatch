@@ -78,8 +78,16 @@ class GateWatchVpnService : VpnService() {
 
         // Determine active routing mode: DIRECT | BUILTIN_XRAY | EXTERNAL_SOCKS5
         val requestedMode = settings.proxyMode
-        val activeProfile = if (requestedMode == ProxyMode.BUILTIN_XRAY && settings.activeProfileId > 0L) {
-            runBlocking { app.database.dao().getProfileById(settings.activeProfileId) }
+        val activeProfile = if (requestedMode == ProxyMode.BUILTIN_XRAY) {
+            runBlocking {
+                val byId = if (settings.activeProfileId > 0L) {
+                    app.database.dao().getProfileById(settings.activeProfileId)
+                } else null
+                if (byId == null && settings.activeProfileId > 0L) {
+                    app.settingsStore.setActiveProfileId(0L)
+                }
+                byId
+            }
         } else {
             null
         }

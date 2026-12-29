@@ -137,6 +137,8 @@ fun HomeScreen(
                                         stringResource(R.string.home_status_upstream, settings.upstreamProxyHost, settings.upstreamProxyPort)
                                     active && settings.proxyMode == ProxyMode.EXTERNAL_SOCKS5 && !vpnState.upstreamProxyActive ->
                                         stringResource(R.string.home_proxy_needs_restart)
+                                    active && settings.proxyMode == ProxyMode.BUILTIN_XRAY && settings.activeProfileId == 0L ->
+                                        stringResource(R.string.home_xray_no_profile)
                                     active && settings.proxyMode == ProxyMode.BUILTIN_XRAY && vpnState.proxyMode != ProxyMode.BUILTIN_XRAY ->
                                         stringResource(R.string.home_proxy_needs_restart)
                                     active && vpnState.tlsInspectionActive ->

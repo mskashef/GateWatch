@@ -9,7 +9,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -38,7 +38,6 @@ import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -63,9 +62,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -187,7 +188,7 @@ fun ServersScreen(
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Sort,
+                            imageVector = Icons.AutoMirrored.Rounded.Sort,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
@@ -753,15 +754,16 @@ private fun SignatureServerCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(IntrinsicSize.Min),
+                .height(68.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Vertical protocol badge strip
+            // Vertical protocol badge strip (fixed height card + graphicsLayer rotation prevents layout inflation)
             Box(
                 modifier = Modifier
                     .width(26.dp)
                     .fillMaxHeight()
-                    .background(stripBg),
+                    .background(stripBg)
+                    .clipToBounds(),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -771,7 +773,11 @@ private fun SignatureServerCard(
                     letterSpacing = 0.6.sp,
                     color = stripFg,
                     maxLines = 1,
-                    modifier = Modifier.verticalRotate()
+                    softWrap = false,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier
+                        .requiredWidth(68.dp)
+                        .graphicsLayer { rotationZ = -90f }
                 )
             }
 
@@ -904,28 +910,6 @@ private fun SignatureServerCard(
                     )
                 }
             }
-        }
-    }
-}
-
-/**
- * Rotates text -90 degrees while swapping layout width/height so it never clips.
- */
-private fun Modifier.verticalRotate(): Modifier = this.layout { measurable, constraints ->
-    val placeable = measurable.measure(
-        constraints.copy(
-            minWidth = constraints.minHeight,
-            maxWidth = constraints.maxHeight,
-            minHeight = constraints.minWidth,
-            maxHeight = constraints.maxWidth
-        )
-    )
-    layout(placeable.height, placeable.width) {
-        placeable.placeWithLayer(
-            x = -(placeable.width - placeable.height) / 2,
-            y = -(placeable.height - placeable.width) / 2
-        ) {
-            rotationZ = -90f
         }
     }
 }

@@ -502,6 +502,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             var ok = 0
             var fail = 0
+            val prevActiveRaw = withContext(Dispatchers.IO) {
+                dao.getProfileById(settings.value.activeProfileId)?.rawConfig
+            }
+            var replacementActiveId = 0L
             for (sub in list) {
                 val res = SubscriptionManager.fetch(sub.url, sub.userAgent)
                 if (res.isSuccess) {
@@ -509,7 +513,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     withContext(Dispatchers.IO) {
                         dao.deleteProfilesBySubscriptionId(sub.id)
                         fetched.configs.forEachIndexed { idx, cfg ->
-                            dao.insertProfile(cfg.toEntity(sortOrder = idx).copy(subscriptionId = sub.id))
+                            val insertedId = dao.insertProfile(cfg.toEntity(sortOrder = idx).copy(subscriptionId = sub.id))
+                            if (replacementActiveId == 0L && prevActiveRaw != null && cfg.rawConfig.trim() == prevActiveRaw.trim()) {
+                                replacementActiveId = insertedId
+                            }
                         }
                         dao.updateSubscription(
                             sub.copy(
@@ -533,6 +540,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     fail++
                 }
             }
+            if (replacementActiveId > 0L) {
+                settingsStore.setActiveProfileId(replacementActiveId)
+            } else {
+                val stillExists = withContext(Dispatchers.IO) {
+                    dao.getProfileById(settings.value.activeProfileId) != null
+                }
+                if (!stillExists) {
+                    val fallbackId = vpnProfiles.value.firstOrNull()?.id ?: 0L
+                    settingsStore.setActiveProfileId(fallbackId)
+                }
+            }
             onComplete(ok, fail)
         }
     }
@@ -542,6 +560,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             withContext(Dispatchers.IO) {
                 dao.deleteProfilesBySubscriptionId(sub.id)
                 dao.deleteSubscriptionById(sub.id)
+                val stillExists = dao.getProfileById(settings.value.activeProfileId) != null
+                if (!stillExists) {
+                    settingsStore.setActiveProfileId(0L)
+                }
             }
             onDone()
         }
