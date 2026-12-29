@@ -274,6 +274,8 @@
     <string name="subs_move_down">انتقال به پایین</string>
     <string name="servers_select_fastest">انتخاب سریع‌ترین سرور</string>
     <string name="servers_fastest_selected">انتخاب شد: %1$s (%2$d ms).</string>
+    <string name="servers_fastest_already">%1$s همین الان سریع‌ترین سرور فعال است (%2$d ms).</string>
+    <string name="servers_fastest_none_reachable">هیچ سرور در دسترسی در این گروه پیدا نشد.</string>
     <string name="servers_no_ping_yet">اول تست همه را بزن تا سریع‌ترین سرور پیدا شود.</string>
     <string name="fw_always_on_title">حالت فایروال همیشه-روشن</string>
     <string name="fw_always_on_desc">با زدن دکمهٔ اتصال/قطع، فقط بین VPN (Xray یا پراکسی) و مستقیم جابه‌جا می‌شود و فایروال همیشه روشن می‌ماند</string>

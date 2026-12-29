@@ -356,17 +356,61 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun selectFastestProfile(onResult: (VpnProfileEntity?) -> Unit) {
-        val best = vpnProfiles.value
+    fun selectFastestProfile(
+        groupId: Long,
+        onResult: (profile: VpnProfileEntity?, changed: Boolean) -> Unit
+    ) {
+        val candidates = when {
+            groupId > 0L -> vpnProfiles.value.filter { it.subscriptionId == groupId }
+            groupId == 0L -> vpnProfiles.value.filter { it.subscriptionId == null }
+            else -> vpnProfiles.value
+        }
+        if (candidates.isEmpty()) {
+            onResult(null, false)
+            return
+        }
+
+        val cachedBest = candidates
             .filter { it.lastDelayMs != null && it.lastDelayMs > 0 }
             .minByOrNull { it.lastDelayMs!! }
-        if (best != null) {
-            settingsStore.setActiveProfileId(best.id)
-            if (settings.value.proxyMode != ProxyMode.BUILTIN_XRAY) {
-                settingsStore.setProxyMode(ProxyMode.BUILTIN_XRAY)
+
+        if (cachedBest != null) {
+            val changed = settings.value.activeProfileId != cachedBest.id ||
+                settings.value.proxyMode != ProxyMode.BUILTIN_XRAY
+            if (changed) {
+                settingsStore.setActiveProfileId(cachedBest.id)
+                if (settings.value.proxyMode != ProxyMode.BUILTIN_XRAY) {
+                    settingsStore.setProxyMode(ProxyMode.BUILTIN_XRAY)
+                }
+            }
+            onResult(cachedBest, changed)
+            return
+        }
+
+        // No valid cached ping in this group yet: ping them first, then select the fastest
+        if (_batchTestProgress.value != null) return
+        viewModelScope.launch {
+            val measured = measureDelayBatch(candidates)
+            val bestEntry = measured.entries
+                .filter { it.value != null && it.value!! > 0 }
+                .minByOrNull { it.value!! }
+            val best = bestEntry?.let { entry ->
+                candidates.firstOrNull { it.id == entry.key }?.copy(lastDelayMs = entry.value)
+            }
+            if (best != null) {
+                val changed = settings.value.activeProfileId != best.id ||
+                    settings.value.proxyMode != ProxyMode.BUILTIN_XRAY
+                if (changed) {
+                    settingsStore.setActiveProfileId(best.id)
+                    if (settings.value.proxyMode != ProxyMode.BUILTIN_XRAY) {
+                        settingsStore.setProxyMode(ProxyMode.BUILTIN_XRAY)
+                    }
+                }
+                onResult(best, changed)
+            } else {
+                onResult(null, false)
             }
         }
-        onResult(best)
     }
 
     fun setProxyMode(mode: ProxyMode) = settingsStore.setProxyMode(mode)
@@ -435,10 +479,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun testProfilesDelayBatch(list: List<VpnProfileEntity>) {
         if (list.isEmpty() || _batchTestProgress.value != null) return
         viewModelScope.launch {
-            val total = list.size
-            var done = 0
-            _batchTestProgress.value = 0 to total
-            val sem = Semaphore(4)
+            measureDelayBatch(list)
+        }
+    }
+
+    private suspend fun measureDelayBatch(list: List<VpnProfileEntity>): Map<Long, Int?> {
+        val total = list.size
+        var done = 0
+        val results = LinkedHashMap<Long, Int?>(total)
+        _batchTestProgress.value = 0 to total
+        val sem = Semaphore(4)
+        kotlinx.coroutines.coroutineScope {
             val jobs = list.map { profile ->
                 async(Dispatchers.IO) {
                     sem.withPermit {
@@ -446,7 +497,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         val delayMs = DelayTester.measureRealDelay(app, profile.rawConfig)
                         dao.updateProfileDelay(profile.id, delayMs)
                         _testingProfileIds.value = _testingProfileIds.value - profile.id
-                        synchronized(this@MainViewModel) {
+                        synchronized(results) {
+                            results[profile.id] = delayMs
                             done++
                             _batchTestProgress.value = done to total
                         }
@@ -454,8 +506,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             jobs.awaitAll()
-            _batchTestProgress.value = null
         }
+        _batchTestProgress.value = null
+        return results
     }
 
     fun removeFailedProfiles(onDone: (Int) -> Unit) {

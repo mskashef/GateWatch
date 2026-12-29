@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -59,6 +60,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -124,7 +126,7 @@ fun ServersScreen(
     onTestAllDelay: () -> Unit,
     onTestSubDelay: (Long) -> Unit,
     onRemoveFailed: () -> Unit,
-    onSelectFastest: () -> Unit,
+    onSelectFastest: (groupId: Long, onSelected: (Long) -> Unit) -> Unit,
     onCreateManual: () -> Unit,
     onEditConfig: (VpnProfileEntity) -> Unit,
     onDeleteProfile: (VpnProfileEntity) -> Unit,
@@ -145,6 +147,8 @@ fun ServersScreen(
     var showReorderSubsDialog by remember { mutableStateOf(false) }
     var editSubTarget by remember { mutableStateOf<SubscriptionEntity?>(null) }
     var infoSubTarget by remember { mutableStateOf<SubscriptionEntity?>(null) }
+    var pendingScrollProfileId by remember { mutableStateOf<Long?>(null) }
+    val listState = rememberLazyListState()
 
     val hasManualProfiles = remember(profiles) {
         profiles.any { it.subscriptionId == null }
@@ -183,6 +187,41 @@ fun ServersScreen(
         subscriptions.associate { sub ->
             sub.id to sortList(profiles.filter { it.subscriptionId == sub.id })
         }
+    }
+    val subsToShow = when (effectiveGroupId) {
+        GROUP_ALL -> subscriptions
+        GROUP_MANUAL -> emptyList()
+        else -> subscriptions.filter { it.id == effectiveGroupId }
+    }
+
+    LaunchedEffect(pendingScrollProfileId, effectiveGroupId, manualProfiles, subsToShow) {
+        val targetId = pendingScrollProfileId ?: return@LaunchedEffect
+        var idx = 0
+        var found = -1
+        if ((effectiveGroupId == GROUP_ALL || effectiveGroupId == GROUP_MANUAL) && manualProfiles.isNotEmpty()) {
+            val pos = manualProfiles.indexOfFirst { it.id == targetId }
+            if (pos >= 0) {
+                found = idx + pos
+            } else {
+                idx += manualProfiles.size
+            }
+        }
+        if (found < 0) {
+            for (sub in subsToShow) {
+                idx++ // SubscriptionBannerCard
+                val nodes = subProfilesMap[sub.id].orEmpty()
+                val pos = nodes.indexOfFirst { it.id == targetId }
+                if (pos >= 0) {
+                    found = idx + pos
+                    break
+                }
+                idx += nodes.size
+            }
+        }
+        if (found >= 0) {
+            listState.animateScrollToItem(found)
+        }
+        pendingScrollProfileId = null
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -349,7 +388,9 @@ fun ServersScreen(
                             leadingIcon = { Icon(Icons.Rounded.Speed, contentDescription = null, tint = AccentCyan) },
                             onClick = {
                                 moreMenuOpen = false
-                                onSelectFastest()
+                                onSelectFastest(effectiveGroupId) { selectedId ->
+                                    pendingScrollProfileId = selectedId
+                                }
                             }
                         )
                         if (subscriptions.isNotEmpty()) {
@@ -460,6 +501,7 @@ fun ServersScreen(
                 }
             } else {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
                         start = 14.dp,
@@ -486,11 +528,6 @@ fun ServersScreen(
                     }
 
                     // Show subscription banners + their servers
-                    val subsToShow = when (effectiveGroupId) {
-                        GROUP_ALL -> subscriptions
-                        GROUP_MANUAL -> emptyList()
-                        else -> subscriptions.filter { it.id == effectiveGroupId }
-                    }
                     subsToShow.forEach { sub ->
                         val nodes = subProfilesMap[sub.id].orEmpty()
                         item(key = "sub:${sub.id}") {

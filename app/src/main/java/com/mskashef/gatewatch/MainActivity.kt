@@ -713,24 +713,26 @@ private fun GateWatchRoot(
                             }
                         }
                     },
-                    onSelectFastest = {
-                        viewModel.selectFastestProfile { best ->
+                    onSelectFastest = { groupId, onSelected ->
+                        viewModel.selectFastestProfile(groupId) { best, changed ->
                             if (best != null) {
-                                if (vpnState.isRunning) {
+                                onSelected(best.id)
+                                if (vpnState.isRunning && changed) {
                                     GateWatchVpnService.restart(activity)
                                 }
                                 scope.launch {
+                                    val msgRes = if (changed) {
+                                        R.string.servers_fastest_selected
+                                    } else {
+                                        R.string.servers_fastest_already
+                                    }
                                     snackbarHostState.showSnackbar(
-                                        context.getString(
-                                            R.string.servers_fastest_selected,
-                                            best.name,
-                                            best.lastDelayMs ?: 0
-                                        )
+                                        context.getString(msgRes, best.name, best.lastDelayMs ?: 0)
                                     )
                                 }
                             } else {
                                 scope.launch {
-                                    snackbarHostState.showSnackbar(context.getString(R.string.servers_no_ping_yet))
+                                    snackbarHostState.showSnackbar(context.getString(R.string.servers_fastest_none_reachable))
                                 }
                             }
                         }
