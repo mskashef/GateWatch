@@ -289,6 +289,8 @@
     <string name="fw_always_on_desc">Tapping Connect/Disconnect switches between VPN (Xray/External) and Direct while keeping the firewall running 24/7</string>
     <string name="home_firewall_active_direct">Direct · Firewall active</string>
     <string name="home_stop_service_completely">Stop firewall &amp; service</string>
+    <string name="home_stop_confirm_title">Stop firewall &amp; service?</string>
+    <string name="home_stop_confirm_desc">Both VPN and the local firewall will be turned off completely until you start GateWatch again.</string>
     <string name="home_switched_to_direct">VPN off · Switched to Direct (firewall active).</string>
     <string name="routing_all_proxy">All traffic via proxy</string>
     <string name="routing_apply_note">Changes apply automatically when Xray is connected.</string>

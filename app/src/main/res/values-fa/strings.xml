@@ -289,6 +289,8 @@
     <string name="fw_always_on_desc">با زدن دکمهٔ اتصال/قطع، فقط بین VPN (Xray یا پراکسی) و مستقیم جابه‌جا می‌شود و فایروال همیشه روشن می‌ماند</string>
     <string name="home_firewall_active_direct">مستقیم · فایروال فعال</string>
     <string name="home_stop_service_completely">توقف کامل فایروال و سرویس</string>
+    <string name="home_stop_confirm_title">توقف کامل فایروال و سرویس؟</string>
+    <string name="home_stop_confirm_desc">با تأیید، هم VPN و هم فایروال محلی به‌طور کامل خاموش می‌شوند تا وقتی دوباره GateWatch را روشن کنید.</string>
     <string name="home_switched_to_direct">VPN قطع شد · حالت مستقیم (فایروال فعال است).</string>
     <string name="routing_all_proxy">همهٔ ترافیک از پراکسی</string>
     <string name="routing_apply_note">در صورت اتصال Xray، تغییرات به‌صورت خودکار اعمال می‌شوند.</string>

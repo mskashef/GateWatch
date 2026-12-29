@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -40,6 +41,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -80,6 +85,7 @@ fun HomeScreen(
     onOpenSettings: () -> Unit
 ) {
     val active = vpnState.isRunning
+    var showStopServiceDialog by remember { mutableStateOf(false) }
     val proxiedActive = active && vpnState.proxyMode != ProxyMode.DIRECT
     val directFirewallActive = active && settings.alwaysOnFirewallMode && vpnState.proxyMode == ProxyMode.DIRECT
     val transitioning = vpnState.isConnecting || vpnState.isDisconnecting
@@ -291,7 +297,7 @@ fun HomeScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
-                    .clickable(enabled = !transitioning, onClick = onStopServiceCompletely),
+                    .clickable(enabled = !transitioning) { showStopServiceDialog = true },
                 shape = RoundedCornerShape(16.dp),
                 color = Color(0xFFEF4444).copy(alpha = 0.10f),
                 border = BorderStroke(1.dp, Color(0xFFEF4444).copy(alpha = 0.28f))
@@ -489,5 +495,32 @@ fun HomeScreen(
         }
 
         Spacer(modifier = Modifier.height(6.dp))
+    }
+
+    if (showStopServiceDialog) {
+        AlertDialog(
+            onDismissRequest = { showStopServiceDialog = false },
+            title = { Text(stringResource(R.string.home_stop_confirm_title)) },
+            text = { Text(stringResource(R.string.home_stop_confirm_desc)) },
+            dismissButton = {
+                TextButton(onClick = { showStopServiceDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showStopServiceDialog = false
+                        onStopServiceCompletely()
+                    }
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_stop_short),
+                        color = Color(0xFFEF4444),
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        )
     }
 }
