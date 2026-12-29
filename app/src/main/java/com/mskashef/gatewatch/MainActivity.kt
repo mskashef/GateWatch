@@ -511,6 +511,7 @@ private fun GateWatchRoot(
                     testingProfileIds = testingProfileIds,
                     batchTestProgress = batchTestProgress,
                     updatingSubIds = updatingSubIds,
+                    settings = settings,
                     onStartStop = ::startOrStopVpn,
                     onSelectProfile = { profile ->
                         viewModel.selectVpnProfile(profile.id)

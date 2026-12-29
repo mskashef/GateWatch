@@ -14,6 +14,18 @@ class SubscriptionParserTest {
         assertEquals(2048L, info.downloadBytes)
         assertEquals(1048576L, info.totalBytes)
         assertEquals(1767225600_000L, info.expireAtMs)
+
+        val commaHeader = "upload=50, download=100, total=500, expire=1767225600000"
+        val info2 = SubscriptionManager.parseUserInfoHeader(commaHeader)
+        assertEquals(50L, info2.uploadBytes)
+        assertEquals(1767225600_000L, info2.expireAtMs)
+    }
+
+    @Test
+    fun decodesBase64ProfileHeaders() {
+        val encoded = Base64.getEncoder().encodeToString("My Panel VIP".toByteArray(Charsets.UTF_8))
+        assertEquals("My Panel VIP", SubscriptionManager.decodeMaybeBase64Header("base64:$encoded"))
+        assertEquals("Plain Title", SubscriptionManager.decodeMaybeBase64Header("Plain Title"))
     }
 
     @Test

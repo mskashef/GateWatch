@@ -473,6 +473,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         downloadBytes = fetched.userInfo.downloadBytes,
                         totalBytes = fetched.userInfo.totalBytes,
                         expireAtMs = fetched.userInfo.expireAtMs,
+                        updateIntervalHours = fetched.updateIntervalHours,
+                        webPageUrl = fetched.webPageUrl,
+                        supportUrl = fetched.supportUrl,
+                        announce = fetched.announce,
                         lastUpdatedAt = System.currentTimeMillis(),
                         nodeCount = fetched.configs.size,
                         lastError = null
@@ -520,10 +524,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }
                         dao.updateSubscription(
                             sub.copy(
+                                name = if (sub.name == "Subscription" && !fetched.suggestedTitle.isNullOrBlank()) {
+                                    fetched.suggestedTitle
+                                } else sub.name,
                                 uploadBytes = fetched.userInfo.uploadBytes,
                                 downloadBytes = fetched.userInfo.downloadBytes,
                                 totalBytes = fetched.userInfo.totalBytes,
                                 expireAtMs = fetched.userInfo.expireAtMs,
+                                updateIntervalHours = fetched.updateIntervalHours,
+                                webPageUrl = fetched.webPageUrl,
+                                supportUrl = fetched.supportUrl,
+                                announce = fetched.announce,
                                 lastUpdatedAt = System.currentTimeMillis(),
                                 nodeCount = fetched.configs.size,
                                 lastError = null

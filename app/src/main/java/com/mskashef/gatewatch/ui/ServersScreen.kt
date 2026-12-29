@@ -68,6 +68,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -75,7 +76,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mskashef.gatewatch.R
+import com.mskashef.gatewatch.core.DateDisplay
 import com.mskashef.gatewatch.core.Formatters
+import com.mskashef.gatewatch.data.AppSettings
 import com.mskashef.gatewatch.data.SubscriptionEntity
 import com.mskashef.gatewatch.data.VpnProfileEntity
 import com.mskashef.gatewatch.proxy.QrCodeGenerator
@@ -104,6 +107,7 @@ fun ServersScreen(
     testingProfileIds: Set<Long>,
     batchTestProgress: Pair<Int, Int>?,
     updatingSubIds: Set<Long>,
+    settings: AppSettings,
     onStartStop: () -> Unit,
     onSelectProfile: (VpnProfileEntity) -> Unit,
     onImportRaw: (String) -> Unit,
@@ -130,6 +134,7 @@ fun ServersScreen(
     var qrTarget by remember { mutableStateOf<VpnProfileEntity?>(null) }
     var showSubDialog by remember { mutableStateOf(false) }
     var editSubTarget by remember { mutableStateOf<SubscriptionEntity?>(null) }
+    var infoSubTarget by remember { mutableStateOf<SubscriptionEntity?>(null) }
 
     // If selected subscription gets deleted, fall back cleanly to All
     val effectiveGroupId = if (
@@ -443,6 +448,7 @@ fun ServersScreen(
                                 sub = sub,
                                 actualCount = nodes.size,
                                 isUpdating = sub.id in updatingSubIds,
+                                onOpenInfo = { infoSubTarget = sub },
                                 onUpdate = { onUpdateSubscription(sub) },
                                 onPingGroup = { onTestSubDelay(sub.id) },
                                 onEdit = {
@@ -537,6 +543,15 @@ fun ServersScreen(
             }
         )
     }
+
+    val infoSub = infoSubTarget
+    if (infoSub != null) {
+        SubscriptionInfoDialog(
+            sub = infoSub,
+            settings = settings,
+            onDismiss = { infoSubTarget = null }
+        )
+    }
 }
 
 @Composable
@@ -572,6 +587,7 @@ private fun SubscriptionBannerCard(
     sub: SubscriptionEntity,
     actualCount: Int,
     isUpdating: Boolean,
+    onOpenInfo: () -> Unit,
     onUpdate: () -> Unit,
     onPingGroup: () -> Unit,
     onEdit: () -> Unit,
@@ -579,6 +595,13 @@ private fun SubscriptionBannerCard(
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val usedBytes = (sub.uploadBytes + sub.downloadBytes).coerceAtLeast(0L)
+    val remainingBytes = (sub.totalBytes - usedBytes).coerceAtLeast(0L)
+    val progress = if (sub.totalBytes > 0L) (usedBytes.toFloat() / sub.totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
+    val barColor = when {
+        progress >= 0.90f -> PingRed
+        progress >= 0.75f -> PingAmber
+        else -> AccentCyan
+    }
     val daysLeftText = if (sub.expireAtMs > 0L) {
         val diffDays = ((sub.expireAtMs - System.currentTimeMillis()) / 86_400_000L).toInt()
         if (diffDays <= 0) stringResource(R.string.servers_expired)
@@ -588,7 +611,8 @@ private fun SubscriptionBannerCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 4.dp),
+            .padding(top = 4.dp)
+            .clickable(onClick = onOpenInfo),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
         tonalElevation = 1.dp
@@ -628,18 +652,33 @@ private fun SubscriptionBannerCard(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Text(
-                        text = "${sub.name} ($actualCount)",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "${sub.name} ($actualCount)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (sub.totalBytes > 0L) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "${(progress * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = barColor
+                            )
+                        }
+                    }
                     if (sub.totalBytes > 0L) {
-                        val progress = (usedBytes.toFloat() / sub.totalBytes.toFloat()).coerceIn(0f, 1f)
                         LinearProgressIndicator(
                             progress = { progress },
-                            color = AccentCyan,
+                            color = barColor,
                             trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -668,6 +707,10 @@ private fun SubscriptionBannerCard(
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
+                            text = { Text(stringResource(R.string.subs_info_title)) },
+                            onClick = { menuOpen = false; onOpenInfo() }
+                        )
+                        DropdownMenuItem(
                             text = { Text(stringResource(R.string.subs_update_one)) },
                             leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
                             onClick = { menuOpen = false; onUpdate() }
@@ -686,28 +729,51 @@ private fun SubscriptionBannerCard(
                 }
             }
 
-            if (sub.totalBytes > 0L || daysLeftText != null) {
+            // Rich usage & expiration summary row (handles both limited & unlimited plans!)
+            if (sub.totalBytes > 0L || usedBytes > 0L || daysLeftText != null) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val trafficText = when {
+                        sub.totalBytes > 0L ->
+                            "${Formatters.formatBytes(usedBytes)} / ${Formatters.formatBytes(sub.totalBytes)} · ${stringResource(R.string.subs_remaining, Formatters.formatBytes(remainingBytes))}"
+                        usedBytes > 0L ->
+                            "${Formatters.formatBytes(usedBytes)} · ${stringResource(R.string.subs_unlimited)}"
+                        else -> ""
+                    }
                     Text(
-                        text = if (sub.totalBytes > 0L) {
-                            "${Formatters.formatBytes(usedBytes)} / ${Formatters.formatBytes(sub.totalBytes)}"
-                        } else "",
+                        text = trafficText,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
                     if (daysLeftText != null) {
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = daysLeftText,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (sub.expireAtMs <= System.currentTimeMillis()) PingRed else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
+            }
+
+            if (!sub.announce.isNullOrBlank()) {
+                Text(
+                    text = sub.announce,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AccentCyan,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
             }
 
             if (!sub.lastError.isNullOrBlank()) {
@@ -722,6 +788,118 @@ private fun SubscriptionBannerCard(
             }
         }
     }
+}
+
+@Composable
+private fun SubscriptionInfoDialog(
+    sub: SubscriptionEntity,
+    settings: AppSettings,
+    onDismiss: () -> Unit
+) {
+    val uriHandler = LocalUriHandler.current
+    val usedBytes = (sub.uploadBytes + sub.downloadBytes).coerceAtLeast(0L)
+    val remainingBytes = (sub.totalBytes - usedBytes).coerceAtLeast(0L)
+
+    @Composable
+    fun InfoLine(label: String, value: String) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(text = sub.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (sub.totalBytes > 0L) {
+                    val progress = (usedBytes.toFloat() / sub.totalBytes.toFloat()).coerceIn(0f, 1f)
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        color = when {
+                            progress >= 0.90f -> PingRed
+                            progress >= 0.75f -> PingAmber
+                            else -> AccentCyan
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(CircleShape)
+                    )
+                    InfoLine(stringResource(R.string.subs_info_remaining), Formatters.formatBytes(remainingBytes))
+                    InfoLine(stringResource(R.string.subs_info_used), Formatters.formatBytes(usedBytes))
+                    InfoLine(stringResource(R.string.subs_info_total), Formatters.formatBytes(sub.totalBytes))
+                } else if (usedBytes > 0L) {
+                    InfoLine(stringResource(R.string.subs_info_used), Formatters.formatBytes(usedBytes))
+                    InfoLine(stringResource(R.string.subs_info_total), stringResource(R.string.subs_unlimited))
+                }
+                InfoLine(stringResource(R.string.subs_info_upload), Formatters.formatBytes(sub.uploadBytes))
+                InfoLine(stringResource(R.string.subs_info_download), Formatters.formatBytes(sub.downloadBytes))
+                if (sub.expireAtMs > 0L) {
+                    InfoLine(
+                        stringResource(R.string.subs_expires, "").trimEnd(':', ' '),
+                        DateDisplay.formatDate(sub.expireAtMs, settings.language, settings.calendarType)
+                    )
+                }
+                if (sub.updateIntervalHours > 0) {
+                    InfoLine(
+                        stringResource(R.string.subs_info_interval),
+                        stringResource(R.string.subs_info_interval_hours, sub.updateIntervalHours)
+                    )
+                }
+                if (sub.lastUpdatedAt > 0L) {
+                    InfoLine(
+                        stringResource(R.string.subs_info_last_updated),
+                        DateDisplay.formatDateTime(sub.lastUpdatedAt, settings.language, settings.calendarType, includeSeconds = false)
+                    )
+                }
+                if (!sub.announce.isNullOrBlank()) {
+                    HorizontalDivider()
+                    Text(
+                        text = stringResource(R.string.subs_info_announce),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = AccentCyan
+                    )
+                    Text(text = sub.announce, style = MaterialTheme.typography.bodySmall)
+                }
+                if (!sub.webPageUrl.isNullOrBlank() || !sub.supportUrl.isNullOrBlank()) {
+                    HorizontalDivider()
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (!sub.webPageUrl.isNullOrBlank()) {
+                            TextButton(onClick = { runCatching { uriHandler.openUri(sub.webPageUrl) } }) {
+                                Text(stringResource(R.string.subs_open_panel))
+                            }
+                        }
+                        if (!sub.supportUrl.isNullOrBlank()) {
+                            TextButton(onClick = { runCatching { uriHandler.openUri(sub.supportUrl) } }) {
+                                Text(stringResource(R.string.subs_open_support))
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_close))
+            }
+        }
+    )
 }
 
 @Composable

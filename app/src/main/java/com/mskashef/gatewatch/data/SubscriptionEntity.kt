@@ -19,6 +19,10 @@ data class SubscriptionEntity(
     val totalBytes: Long = 0L,
     val expireAtMs: Long = 0L,
     val lastUpdatedAt: Long = 0L,
+    val updateIntervalHours: Int = 0,
+    val webPageUrl: String? = null,
+    val supportUrl: String? = null,
+    val announce: String? = null,
     val nodeCount: Int = 0,
     val lastError: String? = null,
     val addedAt: Long = System.currentTimeMillis()
