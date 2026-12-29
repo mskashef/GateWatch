@@ -195,7 +195,10 @@ interface GateWatchDao {
     @Update
     suspend fun updateSubscription(sub: SubscriptionEntity)
 
-    @Query("SELECT * FROM subscriptions ORDER BY addedAt DESC")
+    @Update
+    suspend fun updateSubscriptions(subs: List<SubscriptionEntity>)
+
+    @Query("SELECT * FROM subscriptions ORDER BY sortOrder ASC, addedAt DESC")
     fun observeSubscriptions(): Flow<List<SubscriptionEntity>>
 
     @Query("SELECT * FROM subscriptions WHERE id = :id LIMIT 1")

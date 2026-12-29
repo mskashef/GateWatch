@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,11 +32,13 @@ import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Reorder
 import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Speed
@@ -104,6 +107,9 @@ fun ServersScreen(
     profiles: List<VpnProfileEntity>,
     subscriptions: List<SubscriptionEntity>,
     activeProfileId: Long,
+    selectedGroupId: Long,
+    onSelectGroup: (Long) -> Unit,
+    onReorderSubscriptions: (List<Long>) -> Unit,
     isVpnRunning: Boolean,
     isVpnTransitioning: Boolean,
     testingProfileIds: Set<Long>,
@@ -129,25 +135,26 @@ fun ServersScreen(
     onDeleteSubscription: (SubscriptionEntity) -> Unit
 ) {
     val clipboard = LocalClipboardManager.current
-    var selectedGroupId by remember { mutableStateOf(GROUP_ALL) }
     var sortMode by remember { mutableStateOf(ServerSortMode.PING) }
     var sortMenuOpen by remember { mutableStateOf(false) }
     var addMenuOpen by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
     var qrTarget by remember { mutableStateOf<VpnProfileEntity?>(null) }
     var showSubDialog by remember { mutableStateOf(false) }
+    var showReorderSubsDialog by remember { mutableStateOf(false) }
     var editSubTarget by remember { mutableStateOf<SubscriptionEntity?>(null) }
     var infoSubTarget by remember { mutableStateOf<SubscriptionEntity?>(null) }
 
-    // If selected subscription gets deleted, fall back cleanly to All
-    val effectiveGroupId = if (
-        selectedGroupId == GROUP_ALL ||
-        selectedGroupId == GROUP_MANUAL ||
-        subscriptions.any { it.id == selectedGroupId }
-    ) selectedGroupId else GROUP_ALL
-
     val hasManualProfiles = remember(profiles) {
         profiles.any { it.subscriptionId == null }
+    }
+
+    // If saved group was deleted or no longer exists, fall back cleanly to All
+    val effectiveGroupId = when {
+        selectedGroupId == GROUP_ALL -> GROUP_ALL
+        selectedGroupId == GROUP_MANUAL -> if (hasManualProfiles) GROUP_MANUAL else GROUP_ALL
+        subscriptions.any { it.id == selectedGroupId } -> selectedGroupId
+        else -> GROUP_ALL
     }
 
     fun sortList(list: List<VpnProfileEntity>): List<VpnProfileEntity> = when (sortMode) {
@@ -239,6 +246,16 @@ fun ServersScreen(
                                 onSelectFastest()
                             }
                         )
+                        if (subscriptions.size > 1) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.subs_reorder_title)) },
+                                leadingIcon = { Icon(Icons.Rounded.Reorder, contentDescription = null) },
+                                onClick = {
+                                    sortMenuOpen = false
+                                    showReorderSubsDialog = true
+                                }
+                            )
+                        }
                         HorizontalDivider()
                         DropdownMenuItem(
                             text = {
@@ -357,6 +374,16 @@ fun ServersScreen(
                                 }
                             )
                         }
+                        if (subscriptions.size > 1) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.subs_reorder_title)) },
+                                leadingIcon = { Icon(Icons.Rounded.Reorder, contentDescription = null) },
+                                onClick = {
+                                    addMenuOpen = false
+                                    showReorderSubsDialog = true
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -372,20 +399,20 @@ fun ServersScreen(
                 GroupPillChip(
                     label = stringResource(R.string.servers_group_all),
                     selected = effectiveGroupId == GROUP_ALL,
-                    onClick = { selectedGroupId = GROUP_ALL }
+                    onClick = { onSelectGroup(GROUP_ALL) }
                 )
                 if (hasManualProfiles) {
                     GroupPillChip(
                         label = stringResource(R.string.servers_group_manual),
                         selected = effectiveGroupId == GROUP_MANUAL,
-                        onClick = { selectedGroupId = GROUP_MANUAL }
+                        onClick = { onSelectGroup(GROUP_MANUAL) }
                     )
                 }
                 subscriptions.forEach { sub ->
                     GroupPillChip(
                         label = sub.name,
                         selected = effectiveGroupId == sub.id,
-                        onClick = { selectedGroupId = sub.id }
+                        onClick = { onSelectGroup(sub.id) }
                     )
                 }
             }
@@ -565,6 +592,17 @@ fun ServersScreen(
             sub = infoSub,
             settings = settings,
             onDismiss = { infoSubTarget = null }
+        )
+    }
+
+    if (showReorderSubsDialog) {
+        SubscriptionReorderDialog(
+            subscriptions = subscriptions,
+            onConfirm = { orderedIds ->
+                onReorderSubscriptions(orderedIds)
+                showReorderSubsDialog = false
+            },
+            onDismiss = { showReorderSubsDialog = false }
         )
     }
 }
@@ -1259,6 +1297,120 @@ private fun AddProfileDialog(
                 onClick = { onImport(text) }
             ) {
                 Text(stringResource(R.string.action_done))
+            }
+        }
+    )
+}
+
+@Composable
+private fun SubscriptionReorderDialog(
+    subscriptions: List<SubscriptionEntity>,
+    onConfirm: (List<Long>) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var ordered by remember(subscriptions) { mutableStateOf(subscriptions) }
+
+    fun move(index: Int, delta: Int) {
+        val target = index + delta
+        if (target !in ordered.indices) return
+        val mutable = ordered.toMutableList()
+        val item = mutable.removeAt(index)
+        mutable.add(target, item)
+        ordered = mutable
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.subs_reorder_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.subs_reorder_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(ordered.size, key = { ordered[it].id }) { idx ->
+                        val sub = ordered[idx]
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = AccentCyan.copy(alpha = 0.2f)
+                                ) {
+                                    Text(
+                                        text = "${idx + 1}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = AccentCyan,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = sub.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.subs_nodes_count, sub.nodeCount),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { move(idx, -1) },
+                                    enabled = idx > 0,
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.KeyboardArrowUp,
+                                        contentDescription = stringResource(R.string.subs_move_up),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { move(idx, 1) },
+                                    enabled = idx < ordered.lastIndex,
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                                        contentDescription = stringResource(R.string.subs_move_down),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(ordered.map { it.id }) }) {
+                Text(stringResource(R.string.editor_save), fontWeight = FontWeight.Bold)
             }
         }
     )

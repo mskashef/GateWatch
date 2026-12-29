@@ -430,7 +430,6 @@ private fun GateWatchRoot(
     val currentEditor = editorTarget
     if (currentEditor != null) {
         val editingProfile = (currentEditor as? EditorTarget.EditExisting)?.profile
-        BackHandler { editorTarget = null }
         ConfigEditorScreen(
             profile = editingProfile,
             buildOptions = XrayBuildOptions(
@@ -663,6 +662,9 @@ private fun GateWatchRoot(
                     profiles = vpnProfiles,
                     subscriptions = subscriptions,
                     activeProfileId = settings.activeProfileId,
+                    selectedGroupId = settings.lastServersGroupId,
+                    onSelectGroup = viewModel::setLastServersGroupId,
+                    onReorderSubscriptions = viewModel::reorderSubscriptions,
                     isVpnRunning = if (settings.alwaysOnFirewallMode) {
                         vpnState.isRunning && vpnState.proxyMode != ProxyMode.DIRECT
                     } else {

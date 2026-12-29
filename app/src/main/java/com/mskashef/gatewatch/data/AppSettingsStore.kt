@@ -90,7 +90,9 @@ data class AppSettings(
     val allowLanEnabled: Boolean,
     // Always-on Firewall mode: main VPN toggle switches between Proxy (Xray/External) and Direct
     val alwaysOnFirewallMode: Boolean,
-    val lastProxyMode: ProxyMode
+    val lastProxyMode: ProxyMode,
+    // Remember last selected group/subscription tab in ServersScreen (-1 = All, 0 = Manual, >0 = subId)
+    val lastServersGroupId: Long
 )
 
 class AppSettingsStore(context: Context) {
@@ -172,7 +174,8 @@ class AppSettingsStore(context: Context) {
             lastProxyMode = ProxyMode.fromKey(
                 prefs.getString(KEY_LAST_PROXY_MODE, null),
                 false
-            ).takeIf { it != ProxyMode.DIRECT } ?: ProxyMode.BUILTIN_XRAY
+            ).takeIf { it != ProxyMode.DIRECT } ?: ProxyMode.BUILTIN_XRAY,
+            lastServersGroupId = prefs.getLong(KEY_LAST_SERVERS_GROUP_ID, -1L)
         )
     }
 
@@ -392,6 +395,10 @@ class AppSettingsStore(context: Context) {
         putBoolean(KEY_ALWAYS_ON_FIREWALL, enabled)
     }
 
+    fun setLastServersGroupId(groupId: Long) = update {
+        putLong(KEY_LAST_SERVERS_GROUP_ID, groupId)
+    }
+
     private fun normalizeDomain(raw: String): String? {
         val clean = raw.trim().lowercase().removePrefix("*.").trimEnd('.')
         return clean.takeIf { it.isNotEmpty() && !it.contains(' ') }
@@ -442,5 +449,6 @@ class AppSettingsStore(context: Context) {
         private const val KEY_ALLOW_LAN = "xray_allow_lan"
         private const val KEY_ALWAYS_ON_FIREWALL = "always_on_firewall_mode"
         private const val KEY_LAST_PROXY_MODE = "last_proxy_mode"
+        private const val KEY_LAST_SERVERS_GROUP_ID = "last_servers_group_id"
     }
 }

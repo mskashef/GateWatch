@@ -6,7 +6,10 @@ import androidx.room.PrimaryKey
 
 @Entity(
     tableName = "subscriptions",
-    indices = [Index(value = ["addedAt"])]
+    indices = [
+        Index(value = ["addedAt"]),
+        Index(value = ["sortOrder"])
+    ]
 )
 data class SubscriptionEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -25,5 +28,6 @@ data class SubscriptionEntity(
     val announce: String? = null,
     val nodeCount: Int = 0,
     val lastError: String? = null,
-    val addedAt: Long = System.currentTimeMillis()
+    val addedAt: Long = System.currentTimeMillis(),
+    val sortOrder: Int = 0
 )

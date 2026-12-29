@@ -1,5 +1,6 @@
 package com.mskashef.gatewatch.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -212,19 +214,34 @@ fun ConfigEditorScreen(
         }
     }
 
+    val initialFormState = remember(profileKey, profileRaw) {
+        if (initialForm != null) ConfigFormState.fromParsed(initialForm)
+        else ConfigFormState(name = profileName)
+    }
+
     var activeTab by remember(profileKey) {
         mutableIntStateOf(if (initialForm != null) TAB_FORM else TAB_JSON)
     }
     var form by remember(profileKey) {
-        mutableStateOf(
-            if (initialForm != null) ConfigFormState.fromParsed(initialForm)
-            else ConfigFormState(name = profileName)
-        )
+        mutableStateOf(initialFormState)
     }
     var formDirty by remember(profileKey) { mutableStateOf(isCreating) }
     var jsonDirty by remember(profileKey) { mutableStateOf(false) }
     var jsonText by remember(profileKey) { mutableStateOf(initialJson) }
     var statusMessage by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var showDiscardDialog by remember { mutableStateOf(false) }
+
+    val hasUnsavedChanges = (form != initialFormState) || (jsonDirty && jsonText != initialJson)
+
+    fun requestExit() {
+        if (hasUnsavedChanges) {
+            showDiscardDialog = true
+        } else {
+            onBack()
+        }
+    }
+
+    BackHandler { requestExit() }
 
     val errInvalidAddress = stringResource(R.string.editor_err_address)
     val errInvalidPort = stringResource(R.string.editor_err_port)
@@ -362,7 +379,7 @@ fun ConfigEditorScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = ::requestExit) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = stringResource(R.string.action_back)
@@ -478,6 +495,33 @@ fun ConfigEditorScreen(
                 }
             }
         }
+    }
+
+    if (showDiscardDialog) {
+        AlertDialog(
+            onDismissRequest = { showDiscardDialog = false },
+            title = { Text(stringResource(R.string.editor_unsaved_title)) },
+            text = { Text(stringResource(R.string.editor_unsaved_desc)) },
+            dismissButton = {
+                TextButton(onClick = { showDiscardDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDiscardDialog = false
+                        onBack()
+                    }
+                ) {
+                    Text(
+                        text = stringResource(R.string.editor_discard_exit),
+                        color = Color(0xFFEF4444),
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        )
     }
 }
 

@@ -265,6 +265,13 @@
     <string name="editor_err_reality_pbk">REALITY public key (pbk) is required.</string>
     <string name="editor_err_ss_method">Shadowsocks method is required.</string>
     <string name="servers_create_form">New server (Form)</string>
+    <string name="editor_unsaved_title">Unsaved changes</string>
+    <string name="editor_unsaved_desc">You have unsaved changes. Leave without saving?</string>
+    <string name="editor_discard_exit">Discard &amp; leave</string>
+    <string name="subs_reorder_title">Reorder subscriptions</string>
+    <string name="subs_reorder_desc">Move subscriptions up or down, then tap Save.</string>
+    <string name="subs_move_up">Move up</string>
+    <string name="subs_move_down">Move down</string>
     <string name="servers_select_fastest">Select fastest server</string>
     <string name="servers_fastest_selected">Selected %1$s (%2$d ms).</string>
     <string name="servers_no_ping_yet">Run Ping All first to find the fastest server.</string>

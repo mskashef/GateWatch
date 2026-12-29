@@ -315,6 +315,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setDirectPackages(packages: Set<String>) = settingsStore.setDirectPackages(packages)
     fun setAllowLanEnabled(enabled: Boolean) = settingsStore.setAllowLanEnabled(enabled)
     fun setAlwaysOnFirewallMode(enabled: Boolean) = settingsStore.setAlwaysOnFirewallMode(enabled)
+    fun setLastServersGroupId(groupId: Long) = settingsStore.setLastServersGroupId(groupId)
+
+    fun reorderSubscriptions(orderedIds: List<Long>) {
+        val currentMap = subscriptions.value.associateBy { it.id }
+        val updated = orderedIds.mapIndexedNotNull { idx, id ->
+            currentMap[id]?.copy(sortOrder = idx)
+        }
+        if (updated.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.updateSubscriptions(updated)
+        }
+    }
 
     fun saveOrCreateProfile(
         existing: VpnProfileEntity?,
@@ -476,7 +488,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         SubscriptionEntity(
                             name = name.trim().ifBlank { "Subscription" },
                             url = cleanUrl,
-                            userAgent = userAgent.trim()
+                            userAgent = userAgent.trim(),
+                            sortOrder = subscriptions.value.size
                         )
                     )
                 } else {

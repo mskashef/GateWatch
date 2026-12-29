@@ -265,6 +265,13 @@
     <string name="editor_err_reality_pbk">برای REALITY وارد کردن Public Key (pbk) الزامی است.</string>
     <string name="editor_err_ss_method">متد Shadowsocks الزامی است.</string>
     <string name="servers_create_form">ساخت دستی (فرم)</string>
+    <string name="editor_unsaved_title">تغییرات ذخیره نشده</string>
+    <string name="editor_unsaved_desc">تغییراتی دارید که ذخیره نشده‌اند. بدون ذخیره خارج می‌شوید؟</string>
+    <string name="editor_discard_exit">خروج بدون ذخیره</string>
+    <string name="subs_reorder_title">مرتب‌سازی اشتراک‌ها</string>
+    <string name="subs_reorder_desc">با دکمه‌های بالا/پایین ترتیب را تغییر دهید و سپس ذخیره را بزنید.</string>
+    <string name="subs_move_up">انتقال به بالا</string>
+    <string name="subs_move_down">انتقال به پایین</string>
     <string name="servers_select_fastest">انتخاب سریع‌ترین سرور</string>
     <string name="servers_fastest_selected">انتخاب شد: %1$s (%2$d ms).</string>
     <string name="servers_no_ping_yet">اول تست همه را بزن تا سریع‌ترین سرور پیدا شود.</string>
