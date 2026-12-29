@@ -38,6 +38,26 @@ object XrayConfigBuilder {
         }
     }
 
+    /**
+     * Validates and pretty-prints a raw Xray JSON config (auto-migrating legacy `vnext`/`servers`).
+     */
+    fun validateAndFormatJson(rawJson: String): Result<String> = runCatching {
+        val obj = JSONObject(rawJson.trim())
+        val outbounds = obj.optJSONArray("outbounds")
+        require(outbounds != null && outbounds.length() > 0) {
+            "Config must contain a non-empty \"outbounds\" array."
+        }
+        for (i in 0 until outbounds.length()) {
+            val ob = outbounds.optJSONObject(i)
+                ?: error("outbounds[$i] must be a JSON object.")
+            require(ob.optString("protocol").isNotBlank()) {
+                "outbounds[$i] is missing \"protocol\"."
+            }
+            migrateLegacyOutboundSettings(ob)
+        }
+        obj.toString(2)
+    }
+
     private fun buildFromRawJson(
         raw: String,
         socksHost: String,

@@ -217,6 +217,16 @@
     <string name="routing_mux_desc">Reuses connections for lower latency (concurrency 8)</string>
     <string name="routing_allow_insecure_title">Allow insecure TLS</string>
     <string name="routing_allow_insecure_desc">Skips server TLS certificate verification (use only if needed)</string>
+    <string name="routing_allow_lan_title">Allow LAN sharing</string>
+    <string name="routing_allow_lan_desc">Exposes SOCKS5 on 0.0.0.0:%1$d for trusted Wi-Fi devices</string>
+    <string name="editor_open_json">Edit full JSON config</string>
+    <string name="editor_save">Save</string>
+    <string name="editor_validate_format">Validate &amp; format JSON</string>
+    <string name="editor_valid_ok">JSON config is valid.</string>
+    <string name="editor_saved">JSON config saved.</string>
+    <string name="servers_select_fastest">Select fastest server</string>
+    <string name="servers_fastest_selected">Selected %1$s (%2$d ms).</string>
+    <string name="servers_no_ping_yet">Run Ping All first to find the fastest server.</string>
     <string name="routing_all_proxy">All traffic via proxy</string>
     <string name="routing_apply_note">Changes apply automatically when Xray is connected.</string>
     <string name="servers_show_qr">Show QR code</string>

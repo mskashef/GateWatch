@@ -85,7 +85,9 @@ data class AppSettings(
     val fragmentEnabled: Boolean,
     val muxEnabled: Boolean,
     val allowInsecureGlobal: Boolean,
-    val directPackages: Set<String>
+    val directPackages: Set<String>,
+    // Phase 4: LAN sharing
+    val allowLanEnabled: Boolean
 )
 
 class AppSettingsStore(context: Context) {
@@ -161,7 +163,8 @@ class AppSettingsStore(context: Context) {
             fragmentEnabled = prefs.getBoolean(KEY_FRAGMENT, false),
             muxEnabled = prefs.getBoolean(KEY_MUX, false),
             allowInsecureGlobal = prefs.getBoolean(KEY_ALLOW_INSECURE, false),
-            directPackages = prefs.getStringSet(KEY_DIRECT_PACKAGES, emptySet())?.toSet() ?: emptySet()
+            directPackages = prefs.getStringSet(KEY_DIRECT_PACKAGES, emptySet())?.toSet() ?: emptySet(),
+            allowLanEnabled = prefs.getBoolean(KEY_ALLOW_LAN, false)
         )
     }
 
@@ -370,6 +373,10 @@ class AppSettingsStore(context: Context) {
         putStringSet(KEY_DIRECT_PACKAGES, packages.toSet())
     }
 
+    fun setAllowLanEnabled(enabled: Boolean) = update {
+        putBoolean(KEY_ALLOW_LAN, enabled)
+    }
+
     private fun normalizeDomain(raw: String): String? {
         val clean = raw.trim().lowercase().removePrefix("*.").trimEnd('.')
         return clean.takeIf { it.isNotEmpty() && !it.contains(' ') }
@@ -417,5 +424,6 @@ class AppSettingsStore(context: Context) {
         private const val KEY_MUX = "xray_mux"
         private const val KEY_ALLOW_INSECURE = "xray_allow_insecure"
         private const val KEY_DIRECT_PACKAGES = "routing_direct_packages"
+        private const val KEY_ALLOW_LAN = "xray_allow_lan"
     }
 }

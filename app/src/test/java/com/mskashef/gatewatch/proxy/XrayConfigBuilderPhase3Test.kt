@@ -34,4 +34,12 @@ class XrayConfigBuilderPhase3Test {
         assertTrue(json.contains("\"allowInsecure\": true"))
         assertTrue(json.contains("\"concurrency\": 8"))
     }
+
+    @Test
+    fun validatesAndFormatsJson() {
+        val raw = """{"outbounds":[{"protocol":"vless","settings":{"vnext":[{"address":"a.com","port":443,"users":[{"id":"11111111-2222-3333-4444-555555555555"}]}]}}]}"""
+        val formatted = XrayConfigBuilder.validateAndFormatJson(raw).getOrThrow()
+        assertTrue(!formatted.contains("\"vnext\""))
+        assertTrue(formatted.contains("\"address\": \"a.com\""))
+    }
 }

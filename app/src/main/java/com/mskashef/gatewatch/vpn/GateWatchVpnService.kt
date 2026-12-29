@@ -196,10 +196,11 @@ class GateWatchVpnService : VpnService() {
                 muxEnabled = settings.muxEnabled,
                 allowInsecureGlobal = settings.allowInsecureGlobal
             )
+            val xrayListenHost = if (settings.allowLanEnabled) "0.0.0.0" else "127.0.0.1"
             val configRes = XrayConfigBuilder.build(
                 rawConfig = activeProfile.rawConfig,
                 socksPort = upstreamPort,
-                socksHost = "127.0.0.1",
+                socksHost = xrayListenHost,
                 options = buildOptions
             )
             val configJson = configRes.getOrElse { err ->
@@ -370,6 +371,24 @@ class GateWatchVpnService : VpnService() {
                 Log.e(TAG, "VPN engine loop crashed", t)
                 exitCode = -99
             } finally {
+                // Persist per-profile traffic totals for the session
+                if (useBuiltinXray && activeProfile != null) {
+                    val snap = VpnStatusBus.state.value
+                    val tx = snap.sessionTxBytes
+                    val rx = snap.sessionRxBytes
+                    if (tx > 0L || rx > 0L) {
+                        runCatching {
+                            runBlocking {
+                                app.database.dao().addProfileTraffic(
+                                    id = activeProfile.id,
+                                    txDelta = tx,
+                                    rxDelta = rx,
+                                    timestampMs = System.currentTimeMillis()
+                                )
+                            }
+                        }
+                    }
+                }
                 inspectionProxy?.stop()
                 inspectionProxy = null
                 xrayCore?.stop()

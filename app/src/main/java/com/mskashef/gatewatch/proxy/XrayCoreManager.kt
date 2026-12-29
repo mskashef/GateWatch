@@ -142,5 +142,7 @@ class XrayCoreManager(private val appContext: Context) : ProxyCore {
         private const val TAG = "XrayCoreManager"
         @Volatile
         private var envInitialized = false
+
+        fun coreVersion(): String = runCatching { Libv2ray.checkVersionX() }.getOrDefault("Xray-core")
     }
 }

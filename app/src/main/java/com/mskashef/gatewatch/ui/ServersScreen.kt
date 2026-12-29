@@ -117,6 +117,8 @@ fun ServersScreen(
     onTestAllDelay: () -> Unit,
     onTestSubDelay: (Long) -> Unit,
     onRemoveFailed: () -> Unit,
+    onSelectFastest: () -> Unit,
+    onEditJson: (VpnProfileEntity) -> Unit,
     onRenameProfile: (VpnProfileEntity, String) -> Unit,
     onDeleteProfile: (VpnProfileEntity) -> Unit,
     onCopyMessage: () -> Unit,
@@ -228,6 +230,14 @@ fun ServersScreen(
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.servers_sort_default)) },
                             onClick = { sortMode = ServerSortMode.DEFAULT; sortMenuOpen = false }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.servers_select_fastest)) },
+                            leadingIcon = { Icon(Icons.Rounded.Speed, contentDescription = null, tint = AccentCyan) },
+                            onClick = {
+                                sortMenuOpen = false
+                                onSelectFastest()
+                            }
                         )
                         HorizontalDivider()
                         DropdownMenuItem(
@@ -518,6 +528,10 @@ fun ServersScreen(
     if (target != null) {
         RenameProfileDialog(
             initialName = target.name,
+            onEditJson = {
+                renameTarget = null
+                onEditJson(target)
+            },
             onConfirm = { newName ->
                 onRenameProfile(target, newName)
                 renameTarget = null
@@ -992,6 +1006,8 @@ private fun SignatureServerCard(
                             append(profile.address)
                             if (profile.port > 0) append(":${profile.port}")
                             if (profile.security != "none") append(" · ${profile.security.uppercase()}")
+                            val totalBytes = profile.totalTxBytes + profile.totalRxBytes
+                            if (totalBytes > 0L) append(" · ${Formatters.formatBytes(totalBytes)}")
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1259,6 +1275,7 @@ private fun AddProfileDialog(
 @Composable
 private fun RenameProfileDialog(
     initialName: String,
+    onEditJson: () -> Unit,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -1267,13 +1284,18 @@ private fun RenameProfileDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.servers_rename_title)) },
         text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                TextButton(onClick = onEditJson) {
+                    Text(stringResource(R.string.editor_open_json))
+                }
+            }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {

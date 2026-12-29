@@ -316,7 +316,7 @@ fun SettingsScreen(
                 icon = Icons.Rounded.Speed,
                 badgeColor = Color(0xFF3949AB),
                 label = stringResource(R.string.settings_engine),
-                value = stringResource(R.string.settings_engine_value)
+                value = "${stringResource(R.string.settings_engine_value)} · ${remember { com.mskashef.gatewatch.proxy.XrayCoreManager.coreVersion().take(18) }}"
             )
             SectionRowDivider()
             SettingInfoRow(

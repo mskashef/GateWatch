@@ -313,6 +313,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setMuxEnabled(enabled: Boolean) = settingsStore.setMuxEnabled(enabled)
     fun setAllowInsecureGlobal(enabled: Boolean) = settingsStore.setAllowInsecureGlobal(enabled)
     fun setDirectPackages(packages: Set<String>) = settingsStore.setDirectPackages(packages)
+    fun setAllowLanEnabled(enabled: Boolean) = settingsStore.setAllowLanEnabled(enabled)
+
+    fun saveProfileJson(profile: VpnProfileEntity, formattedJson: String, onDone: () -> Unit) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                dao.updateProfile(
+                    profile.copy(
+                        protocol = com.mskashef.gatewatch.data.ProfileProtocol.RAW_JSON,
+                        rawConfig = formattedJson
+                    )
+                )
+            }
+            onDone()
+        }
+    }
+
+    fun selectFastestProfile(onResult: (VpnProfileEntity?) -> Unit) {
+        val best = vpnProfiles.value
+            .filter { it.lastDelayMs != null && it.lastDelayMs > 0 }
+            .minByOrNull { it.lastDelayMs!! }
+        if (best != null) {
+            settingsStore.setActiveProfileId(best.id)
+            if (settings.value.proxyMode != ProxyMode.BUILTIN_XRAY) {
+                settingsStore.setProxyMode(ProxyMode.BUILTIN_XRAY)
+            }
+        }
+        onResult(best)
+    }
 
     fun setProxyMode(mode: ProxyMode) = settingsStore.setProxyMode(mode)
 

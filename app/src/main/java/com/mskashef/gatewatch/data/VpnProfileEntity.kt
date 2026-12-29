@@ -30,6 +30,9 @@ data class VpnProfileEntity(
     val rawConfig: String,
     val subscriptionId: Long? = null,
     val lastDelayMs: Int? = null,
+    val totalTxBytes: Long = 0L,
+    val totalRxBytes: Long = 0L,
+    val lastConnectedAt: Long = 0L,
     val addedAt: Long = System.currentTimeMillis(),
     val sortOrder: Int = 0
 )

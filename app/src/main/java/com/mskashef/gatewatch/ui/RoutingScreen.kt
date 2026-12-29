@@ -73,6 +73,7 @@ fun RoutingScreen(
     onToggleFragment: (Boolean) -> Unit,
     onToggleMux: (Boolean) -> Unit,
     onToggleAllowInsecure: (Boolean) -> Unit,
+    onToggleAllowLan: (Boolean) -> Unit,
     onBack: () -> Unit
 ) {
     var showDnsDialog by remember { mutableStateOf(false) }
@@ -249,6 +250,15 @@ fun RoutingScreen(
                     subtitle = stringResource(R.string.routing_allow_insecure_desc),
                     checked = settings.allowInsecureGlobal,
                     onCheckedChange = onToggleAllowInsecure
+                )
+                SectionRowDivider()
+                SettingSwitchRow(
+                    icon = Icons.Rounded.Lan,
+                    badgeColor = Color(0xFF00ACC1),
+                    title = stringResource(R.string.routing_allow_lan_title),
+                    subtitle = stringResource(R.string.routing_allow_lan_desc, settings.builtinSocksPort),
+                    checked = settings.allowLanEnabled,
+                    onCheckedChange = onToggleAllowLan
                 )
             }
 

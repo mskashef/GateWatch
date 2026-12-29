@@ -173,6 +173,9 @@ interface GateWatchDao {
     @Query("UPDATE vpn_profiles SET lastDelayMs = :delayMs WHERE id = :id")
     suspend fun updateProfileDelay(id: Long, delayMs: Int?)
 
+    @Query("UPDATE vpn_profiles SET totalTxBytes = totalTxBytes + :txDelta, totalRxBytes = totalRxBytes + :rxDelta, lastConnectedAt = :timestampMs WHERE id = :id")
+    suspend fun addProfileTraffic(id: Long, txDelta: Long, rxDelta: Long, timestampMs: Long)
+
     @Query("SELECT COUNT(*) FROM vpn_profiles")
     fun observeProfileCount(): Flow<Int>
 

@@ -217,6 +217,16 @@
     <string name="routing_mux_desc">استفادهٔ مجدد از اتصال‌ها برای تأخیر کمتر (concurrency 8)</string>
     <string name="routing_allow_insecure_title">اجازه به TLS ناامن (allowInsecure)</string>
     <string name="routing_allow_insecure_desc">رد کردن بررسی گواهی سرور (فقط در صورت نیاز)</string>
+    <string name="routing_allow_lan_title">اشتراک‌گذاری روی شبکهٔ محلی (Allow LAN)</string>
+    <string name="routing_allow_lan_desc">پراکسی SOCKS5 روی 0.0.0.0:%1$d (فقط در وای‌فای مورداعتماد)</string>
+    <string name="editor_open_json">ویرایش کامل JSON</string>
+    <string name="editor_save">ذخیره</string>
+    <string name="editor_validate_format">بررسی و مرتب‌سازی JSON</string>
+    <string name="editor_valid_ok">کانفیگ JSON معتبر است.</string>
+    <string name="editor_saved">کانفیگ JSON ذخیره شد.</string>
+    <string name="servers_select_fastest">انتخاب سریع‌ترین سرور</string>
+    <string name="servers_fastest_selected">انتخاب شد: %1$s (%2$d ms).</string>
+    <string name="servers_no_ping_yet">اول تست همه را بزن تا سریع‌ترین سرور پیدا شود.</string>
     <string name="routing_all_proxy">همهٔ ترافیک از پراکسی</string>
     <string name="routing_apply_note">در صورت اتصال Xray، تغییرات به‌صورت خودکار اعمال می‌شوند.</string>
     <string name="servers_show_qr">نمایش QR</string>

@@ -60,8 +60,11 @@ import com.mskashef.gatewatch.core.AppLanguage
 import com.mskashef.gatewatch.core.LocaleManager
 import com.mskashef.gatewatch.data.ExportFormat
 import com.mskashef.gatewatch.data.ProxyMode
+import com.mskashef.gatewatch.data.VpnProfileEntity
+import com.mskashef.gatewatch.proxy.XrayBuildOptions
 import com.mskashef.gatewatch.ui.AppDetailScreen
 import com.mskashef.gatewatch.ui.AppsSummaryScreen
+import com.mskashef.gatewatch.ui.ConfigEditorScreen
 import com.mskashef.gatewatch.ui.ConnectionDetailScreen
 import com.mskashef.gatewatch.ui.ConnectionsScreen
 import com.mskashef.gatewatch.ui.FirewallScreen
@@ -185,6 +188,7 @@ private fun GateWatchRoot(
     var showHttpInspector by remember { mutableStateOf(false) }
     var showAppsSummary by remember { mutableStateOf(false) }
     var showRoutingScreen by remember { mutableStateOf(false) }
+    var editingJsonProfile by remember { mutableStateOf<VpnProfileEntity?>(null) }
 
     // Hoist scroll states above tab switching and overlay returns so scroll position is preserved
     val homeScrollState = rememberScrollState()
@@ -392,6 +396,41 @@ private fun GateWatchRoot(
         }
     }
 
+    val editJsonTarget = editingJsonProfile
+    if (editJsonTarget != null) {
+        BackHandler { editingJsonProfile = null }
+        ConfigEditorScreen(
+            profile = editJsonTarget,
+            buildOptions = XrayBuildOptions(
+                bypassLan = settings.bypassLan,
+                bypassIran = settings.bypassIran,
+                customDirectRules = settings.customDirectRules,
+                customProxyRules = settings.customProxyRules,
+                customBlockRules = settings.customBlockRules,
+                remoteDns = settings.remoteDns,
+                domesticDns = settings.domesticDns,
+                fakeDnsEnabled = settings.fakeDnsEnabled,
+                fragmentEnabled = settings.fragmentEnabled,
+                muxEnabled = settings.muxEnabled,
+                allowInsecureGlobal = settings.allowInsecureGlobal
+            ),
+            socksPort = settings.builtinSocksPort,
+            onSave = { prof, formatted ->
+                viewModel.saveProfileJson(prof, formatted) {
+                    editingJsonProfile = null
+                    if (vpnState.isRunning && settings.proxyMode == ProxyMode.BUILTIN_XRAY && settings.activeProfileId == prof.id) {
+                        GateWatchVpnService.restart(activity)
+                    }
+                    scope.launch {
+                        snackbarHostState.showSnackbar(context.getString(R.string.editor_saved))
+                    }
+                }
+            },
+            onBack = { editingJsonProfile = null }
+        )
+        return
+    }
+
     if (showRoutingScreen) {
         BackHandler { showRoutingScreen = false }
         RoutingScreen(
@@ -430,6 +469,10 @@ private fun GateWatchRoot(
             },
             onToggleAllowInsecure = {
                 viewModel.setAllowInsecureGlobal(it)
+                restartIfXrayRunning()
+            },
+            onToggleAllowLan = {
+                viewModel.setAllowLanEnabled(it)
                 restartIfXrayRunning()
             },
             onBack = { showRoutingScreen = false }
@@ -627,6 +670,29 @@ private fun GateWatchRoot(
                             }
                         }
                     },
+                    onSelectFastest = {
+                        viewModel.selectFastestProfile { best ->
+                            if (best != null) {
+                                if (vpnState.isRunning) {
+                                    GateWatchVpnService.restart(activity)
+                                }
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        context.getString(
+                                            R.string.servers_fastest_selected,
+                                            best.name,
+                                            best.lastDelayMs ?: 0
+                                        )
+                                    )
+                                }
+                            } else {
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(context.getString(R.string.servers_no_ping_yet))
+                                }
+                            }
+                        }
+                    },
+                    onEditJson = { editingJsonProfile = it },
                     onRenameProfile = viewModel::renameVpnProfile,
                     onDeleteProfile = { profile ->
                         viewModel.deleteVpnProfile(profile) {
