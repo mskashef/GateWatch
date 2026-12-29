@@ -31,15 +31,37 @@ class XrayCoreManager(private val appContext: Context) : ProxyCore {
     private fun ensureInitialized() {
         if (envInitialized) return
         runCatching {
-            Seq.setContext(appContext.applicationContext)
-            val assetsDir = appContext.filesDir.absolutePath
-            Libv2ray.initCoreEnv(assetsDir, "")
+            val ctx = appContext.applicationContext
+            Seq.setContext(ctx)
+            val assetsDir = ctx.filesDir
+            if (!assetsDir.exists()) assetsDir.mkdirs()
+            copyGeoAssetsIfMissing(ctx, assetsDir)
+            Libv2ray.initCoreEnv(assetsDir.absolutePath, "")
             val ver = runCatching { Libv2ray.checkVersionX() }.getOrDefault("unknown")
-            Log.i(TAG, "Initialized Xray-core environment: $ver")
+            Log.i(TAG, "Initialized Xray-core environment at ${assetsDir.absolutePath}: $ver")
         }.onFailure { err ->
             Log.e(TAG, "Failed to initialize Xray-core env", err)
         }
         envInitialized = true
+    }
+
+    private fun copyGeoAssetsIfMissing(context: Context, targetDir: java.io.File) {
+        val assetNames = runCatching { context.assets.list("") }.getOrNull() ?: return
+        for (name in assetNames) {
+            if (!name.endsWith(".dat", ignoreCase = true)) continue
+            val dest = java.io.File(targetDir, name)
+            if (dest.exists() && dest.length() > 0L) continue
+            runCatching {
+                context.assets.open(name).use { input ->
+                    dest.outputStream().use { output ->
+                        input.copyTo(output, bufferSize = 64 * 1024)
+                    }
+                }
+                Log.i(TAG, "Copied geo asset $name (${dest.length()} bytes)")
+            }.onFailure { err ->
+                Log.e(TAG, "Failed to copy geo asset $name", err)
+            }
+        }
     }
 
     @Synchronized

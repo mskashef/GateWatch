@@ -121,7 +121,7 @@ class GateWatchVpnService : VpnService() {
         }
 
         // Start embedded Xray-core inside GateWatch's own UID before establishing TUN
-        if (useBuiltinXray && activeProfile != null) {
+        if (useBuiltinXray) {
             val configRes = XrayConfigBuilder.build(
                 rawConfig = activeProfile.rawConfig,
                 socksPort = upstreamPort,
