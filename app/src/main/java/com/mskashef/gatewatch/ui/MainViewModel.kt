@@ -316,17 +316,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setAllowLanEnabled(enabled: Boolean) = settingsStore.setAllowLanEnabled(enabled)
     fun setAlwaysOnFirewallMode(enabled: Boolean) = settingsStore.setAlwaysOnFirewallMode(enabled)
 
-    fun saveProfileJson(profile: VpnProfileEntity, formattedJson: String, onDone: () -> Unit) {
+    fun saveOrCreateProfile(
+        existing: VpnProfileEntity?,
+        updated: VpnProfileEntity,
+        onDone: (VpnProfileEntity) -> Unit
+    ) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                dao.updateProfile(
-                    profile.copy(
-                        protocol = com.mskashef.gatewatch.data.ProfileProtocol.RAW_JSON,
-                        rawConfig = formattedJson
+            val saved = withContext(Dispatchers.IO) {
+                if (existing == null) {
+                    val inserted = updated.copy(
+                        id = 0,
+                        sortOrder = vpnProfiles.value.size,
+                        addedAt = System.currentTimeMillis()
                     )
-                )
+                    val newId = dao.insertProfile(inserted)
+                    inserted.copy(id = newId)
+                } else {
+                    val merged = updated.copy(id = existing.id)
+                    dao.updateProfile(merged)
+                    merged
+                }
             }
-            onDone()
+            if (existing == null && settings.value.activeProfileId == 0L && saved.id > 0L) {
+                settingsStore.setActiveProfileId(saved.id)
+            }
+            onDone(saved)
         }
     }
 

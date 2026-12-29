@@ -98,6 +98,11 @@ private enum class PickerPurpose {
     PROXY_APP
 }
 
+private sealed interface EditorTarget {
+    data object CreateNew : EditorTarget
+    data class EditExisting(val profile: VpnProfileEntity) : EditorTarget
+}
+
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
 
@@ -188,7 +193,7 @@ private fun GateWatchRoot(
     var showHttpInspector by remember { mutableStateOf(false) }
     var showAppsSummary by remember { mutableStateOf(false) }
     var showRoutingScreen by remember { mutableStateOf(false) }
-    var editingJsonProfile by remember { mutableStateOf<VpnProfileEntity?>(null) }
+    var editorTarget by remember { mutableStateOf<EditorTarget?>(null) }
 
     // Hoist scroll states above tab switching and overlay returns so scroll position is preserved
     val homeScrollState = rememberScrollState()
@@ -422,11 +427,12 @@ private fun GateWatchRoot(
         }
     }
 
-    val editJsonTarget = editingJsonProfile
-    if (editJsonTarget != null) {
-        BackHandler { editingJsonProfile = null }
+    val currentEditor = editorTarget
+    if (currentEditor != null) {
+        val editingProfile = (currentEditor as? EditorTarget.EditExisting)?.profile
+        BackHandler { editorTarget = null }
         ConfigEditorScreen(
-            profile = editJsonTarget,
+            profile = editingProfile,
             buildOptions = XrayBuildOptions(
                 bypassLan = settings.bypassLan,
                 bypassIran = settings.bypassIran,
@@ -441,10 +447,14 @@ private fun GateWatchRoot(
                 allowInsecureGlobal = settings.allowInsecureGlobal
             ),
             socksPort = settings.builtinSocksPort,
-            onSave = { prof, formatted ->
-                viewModel.saveProfileJson(prof, formatted) {
-                    editingJsonProfile = null
-                    if (vpnState.isRunning && settings.proxyMode == ProxyMode.BUILTIN_XRAY && settings.activeProfileId == prof.id) {
+            onSave = { existing, updated ->
+                viewModel.saveOrCreateProfile(existing, updated) { saved ->
+                    editorTarget = null
+                    if (existing != null &&
+                        vpnState.isRunning &&
+                        settings.proxyMode == ProxyMode.BUILTIN_XRAY &&
+                        settings.activeProfileId == saved.id
+                    ) {
                         GateWatchVpnService.restart(activity)
                     }
                     scope.launch {
@@ -452,7 +462,7 @@ private fun GateWatchRoot(
                     }
                 }
             },
-            onBack = { editingJsonProfile = null }
+            onBack = { editorTarget = null }
         )
         return
     }
@@ -723,8 +733,8 @@ private fun GateWatchRoot(
                             }
                         }
                     },
-                    onEditJson = { editingJsonProfile = it },
-                    onRenameProfile = viewModel::renameVpnProfile,
+                    onCreateManual = { editorTarget = EditorTarget.CreateNew },
+                    onEditConfig = { editorTarget = EditorTarget.EditExisting(it) },
                     onDeleteProfile = { profile ->
                         viewModel.deleteVpnProfile(profile) {
                             scope.launch {

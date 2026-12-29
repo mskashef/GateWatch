@@ -2,8 +2,10 @@ package com.mskashef.gatewatch.proxy
 
 import com.mskashef.gatewatch.data.ProfileProtocol
 import com.mskashef.gatewatch.data.VpnProfileEntity
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLDecoder
+import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.util.Base64
 
@@ -245,6 +247,10 @@ object ShareLinkParser {
                 addr = servers.getJSONObject(0).optString("address", addr)
                 port = servers.getJSONObject(0).optInt("port", 0)
             }
+            settings != null && settings.has("address") -> {
+                addr = settings.optString("address", addr).ifBlank { addr }
+                port = settings.optInt("port", 0)
+            }
         }
 
         val stream = firstOutbound.optJSONObject("streamSettings")
@@ -260,6 +266,346 @@ object ShareLinkParser {
             security = security,
             rawConfig = raw
         )
+    }
+
+    /**
+     * Extracts an editable single-server [ParsedProxyConfig] (VLESS/VMess/Trojan/SS) from either
+     * a share link or a simple single-proxy-outbound raw Xray JSON config.
+     * Returns null when [raw] is invalid or represents a complex multi-proxy/chained JSON config.
+     */
+    fun extractFormConfig(raw: String, fallbackName: String = ""): ParsedProxyConfig? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return null
+        if (!trimmed.startsWith("{")) {
+            val parsed = parse(trimmed).getOrNull() ?: return null
+            return if (parsed.protocol != ProfileProtocol.RAW_JSON) parsed else null
+        }
+        return runCatching {
+            val root = JSONObject(trimmed)
+            val outbounds = root.optJSONArray("outbounds")
+                ?: JSONArray().put(root)
+            val supportedProxies = setOf("vless", "vmess", "trojan", "shadowsocks")
+            val allProxyTypes = setOf("vless", "vmess", "trojan", "shadowsocks", "socks", "http", "wireguard", "hysteria")
+
+            val proxyOutbounds = mutableListOf<JSONObject>()
+            for (i in 0 until outbounds.length()) {
+                val ob = outbounds.optJSONObject(i) ?: continue
+                val proto = ob.optString("protocol").lowercase()
+                if (proto in allProxyTypes) proxyOutbounds.add(ob)
+            }
+            if (proxyOutbounds.size != 1) return null
+
+            val ob = proxyOutbounds[0]
+            val proto = ob.optString("protocol").lowercase()
+            if (proto !in supportedProxies) return null
+
+            // Do not auto-flatten custom chained dialerProxy configs (other than built-in "fragment")
+            val stream = ob.optJSONObject("streamSettings")
+            val dialerProxy = stream?.optJSONObject("sockopt")?.optString("dialerProxy").orEmpty()
+            if (dialerProxy.isNotBlank() && !dialerProxy.equals("fragment", ignoreCase = true)) {
+                return null
+            }
+
+            val settings = ob.optJSONObject("settings") ?: return null
+            var addr = ""
+            var port = 0
+            var userIdOrPass = ""
+            var method = if (proto == "vmess") "auto" else "none"
+            var alterId = 0
+            var flow = ""
+
+            when (proto) {
+                "vless", "vmess" -> {
+                    val vnext = settings.optJSONArray("vnext")
+                    if (vnext != null && vnext.length() > 0) {
+                        val first = vnext.optJSONObject(0) ?: return null
+                        addr = first.optString("address").trim()
+                        port = first.optInt("port", 0)
+                        val user = first.optJSONArray("users")?.optJSONObject(0)
+                        if (user != null) {
+                            userIdOrPass = user.optString("id").trim()
+                            method = if (proto == "vless") {
+                                user.optString("encryption", "none").ifBlank { "none" }
+                            } else {
+                                user.optString("security", "auto").ifBlank { "auto" }
+                            }
+                            alterId = user.optInt("alterId", 0)
+                            flow = user.optString("flow", "")
+                        }
+                    } else {
+                        addr = settings.optString("address").trim()
+                        port = settings.optInt("port", 0)
+                        userIdOrPass = settings.optString("id").trim()
+                        method = if (proto == "vless") {
+                            settings.optString("encryption", "none").ifBlank { "none" }
+                        } else {
+                            settings.optString("security", "auto").ifBlank { "auto" }
+                        }
+                        alterId = settings.optInt("alterId", 0)
+                        flow = settings.optString("flow", "")
+                    }
+                }
+
+                "trojan" -> {
+                    val servers = settings.optJSONArray("servers")
+                    val src = if (servers != null && servers.length() > 0) servers.optJSONObject(0) else settings
+                    if (src != null) {
+                        addr = src.optString("address").trim()
+                        port = src.optInt("port", 0)
+                        userIdOrPass = src.optString("password")
+                    }
+                }
+
+                "shadowsocks" -> {
+                    val servers = settings.optJSONArray("servers")
+                    val src = if (servers != null && servers.length() > 0) servers.optJSONObject(0) else settings
+                    if (src != null) {
+                        addr = src.optString("address").trim()
+                        port = src.optInt("port", 0)
+                        method = src.optString("method", "").trim()
+                        userIdOrPass = src.optString("password")
+                    }
+                }
+            }
+
+            if (addr.isBlank() || port !in 1..65535) return null
+
+            val transport = normalizeTransport(stream?.optString("network", "tcp") ?: "tcp")
+            val security = (stream?.optString("security", "none") ?: "none").lowercase().ifBlank { "none" }
+            var headerType = "none"
+            var host = ""
+            var path = ""
+            var serviceName = ""
+            var authority = ""
+
+            when (transport) {
+                "ws" -> {
+                    val ws = stream?.optJSONObject("wsSettings")
+                    path = ws?.optString("path").orEmpty()
+                    host = ws?.optJSONObject("headers")?.optString("Host").orEmpty()
+                        .ifBlank { ws?.optString("host").orEmpty() }
+                }
+
+                "grpc" -> {
+                    val grpc = stream?.optJSONObject("grpcSettings")
+                    serviceName = grpc?.optString("serviceName").orEmpty()
+                    authority = grpc?.optString("authority").orEmpty()
+                }
+
+                "httpupgrade" -> {
+                    val hu = stream?.optJSONObject("httpupgradeSettings")
+                    path = hu?.optString("path").orEmpty()
+                    host = hu?.optString("host").orEmpty()
+                }
+
+                "xhttp" -> {
+                    val xh = stream?.optJSONObject("xhttpSettings")
+                    path = xh?.optString("path").orEmpty()
+                    host = xh?.optString("host").orEmpty()
+                }
+
+                "http" -> {
+                    val h2 = stream?.optJSONObject("httpSettings")
+                    path = h2?.optString("path").orEmpty()
+                    val hosts = h2?.optJSONArray("host")
+                    if (hosts != null && hosts.length() > 0) {
+                        host = (0 until hosts.length()).mapNotNull { hosts.optString(it).takeIf(String::isNotBlank) }
+                            .joinToString(",")
+                    }
+                }
+
+                else -> {
+                    val tcpHeader = stream?.optJSONObject("tcpSettings")?.optJSONObject("header")
+                    headerType = tcpHeader?.optString("type", "none").orEmpty().ifBlank { "none" }
+                    val req = tcpHeader?.optJSONObject("request")
+                    if (req != null) {
+                        val pArr = req.optJSONArray("path")
+                        if (pArr != null && pArr.length() > 0) path = pArr.optString(0)
+                        val hArr = req.optJSONObject("headers")?.optJSONArray("Host")
+                        if (hArr != null && hArr.length() > 0) host = hArr.optString(0)
+                    }
+                }
+            }
+
+            var sni = ""
+            var fingerprint = ""
+            var alpn = ""
+            var publicKey = ""
+            var shortId = ""
+            var spiderX = ""
+            var allowInsecure = false
+
+            when (security) {
+                "tls" -> {
+                    val tls = stream?.optJSONObject("tlsSettings")
+                    sni = tls?.optString("serverName").orEmpty()
+                    fingerprint = tls?.optString("fingerprint").orEmpty()
+                    allowInsecure = tls?.optBoolean("allowInsecure", false) ?: false
+                    val alpnArr = tls?.optJSONArray("alpn")
+                    if (alpnArr != null && alpnArr.length() > 0) {
+                        alpn = (0 until alpnArr.length()).mapNotNull { alpnArr.optString(it).takeIf(String::isNotBlank) }
+                            .joinToString(",")
+                    }
+                }
+
+                "reality" -> {
+                    val reality = stream?.optJSONObject("realitySettings")
+                    sni = reality?.optString("serverName").orEmpty()
+                    fingerprint = reality?.optString("fingerprint").orEmpty()
+                    publicKey = reality?.optString("publicKey").orEmpty()
+                    shortId = reality?.optString("shortId").orEmpty()
+                    spiderX = reality?.optString("spiderX").orEmpty()
+                }
+            }
+
+            val remarks = root.optString("remarks")
+                .ifBlank { fallbackName }
+                .ifBlank { "$addr:$port" }
+
+            val protocolConst = when (proto) {
+                "vless" -> ProfileProtocol.VLESS
+                "vmess" -> ProfileProtocol.VMESS
+                "trojan" -> ProfileProtocol.TROJAN
+                else -> ProfileProtocol.SHADOWSOCKS
+            }
+
+            ParsedProxyConfig(
+                name = remarks,
+                protocol = protocolConst,
+                address = addr,
+                port = port,
+                userIdOrPass = userIdOrPass,
+                method = method,
+                alterId = alterId,
+                flow = flow,
+                transport = transport,
+                headerType = headerType,
+                host = host,
+                path = path,
+                serviceName = serviceName,
+                authority = authority,
+                security = security,
+                sni = sni,
+                fingerprint = fingerprint,
+                alpn = alpn,
+                publicKey = publicKey,
+                shortId = shortId,
+                spiderX = spiderX,
+                allowInsecure = allowInsecure,
+                rawConfig = trimmed
+            )
+        }.getOrNull()
+    }
+
+    /**
+     * Serializes a [ParsedProxyConfig] back to a clean, standard share link
+     * (`vless://`, `vmess://`, `trojan://`, or SIP002 `ss://`).
+     */
+    fun toShareLink(cfg: ParsedProxyConfig): String {
+        val hostPart = formatHostForUri(cfg.address.trim())
+        val remark = cfg.name.trim().ifBlank { "${cfg.address.trim()}:${cfg.port}" }
+        val encRemark = urlEncode(remark)
+
+        return when (cfg.protocol.uppercase()) {
+            ProfileProtocol.VLESS, ProfileProtocol.TROJAN -> {
+                val isVless = cfg.protocol.equals(ProfileProtocol.VLESS, ignoreCase = true)
+                val scheme = if (isVless) "vless" else "trojan"
+                val userPart = urlEncode(cfg.userIdOrPass)
+                val params = LinkedHashMap<String, String>()
+                if (isVless) {
+                    params["encryption"] = cfg.method.trim().ifBlank { "none" }
+                    if (cfg.flow.isNotBlank()) params["flow"] = cfg.flow.trim()
+                }
+                val net = normalizeTransport(cfg.transport)
+                params["type"] = net
+                when (net) {
+                    "tcp" -> {
+                        val ht = cfg.headerType.trim().ifBlank { "none" }
+                        if (!ht.equals("none", ignoreCase = true)) {
+                            params["headerType"] = ht
+                            if (cfg.host.isNotBlank()) params["host"] = cfg.host.trim()
+                            if (cfg.path.isNotBlank()) params["path"] = cfg.path.trim()
+                        }
+                    }
+
+                    "grpc" -> {
+                        if (cfg.serviceName.isNotBlank()) params["serviceName"] = cfg.serviceName.trim()
+                        if (cfg.authority.isNotBlank()) params["authority"] = cfg.authority.trim()
+                    }
+
+                    else -> {
+                        if (cfg.host.isNotBlank()) params["host"] = cfg.host.trim()
+                        if (cfg.path.isNotBlank()) params["path"] = cfg.path.trim()
+                    }
+                }
+                val sec = cfg.security.trim().lowercase().ifBlank { "none" }
+                params["security"] = sec
+                when (sec) {
+                    "tls" -> {
+                        if (cfg.sni.isNotBlank()) params["sni"] = cfg.sni.trim()
+                        if (cfg.fingerprint.isNotBlank()) params["fp"] = cfg.fingerprint.trim()
+                        if (cfg.alpn.isNotBlank()) params["alpn"] = cfg.alpn.trim()
+                        if (cfg.allowInsecure) params["allowInsecure"] = "1"
+                    }
+
+                    "reality" -> {
+                        if (cfg.sni.isNotBlank()) params["sni"] = cfg.sni.trim()
+                        if (cfg.fingerprint.isNotBlank()) params["fp"] = cfg.fingerprint.trim()
+                        if (cfg.publicKey.isNotBlank()) params["pbk"] = cfg.publicKey.trim()
+                        if (cfg.shortId.isNotBlank()) params["sid"] = cfg.shortId.trim()
+                        if (cfg.spiderX.isNotBlank()) params["spx"] = cfg.spiderX.trim()
+                    }
+                }
+                val query = params.entries.joinToString("&") { (k, v) -> "$k=${urlEncode(v)}" }
+                "$scheme://$userPart@$hostPart:${cfg.port}?$query#$encRemark"
+            }
+
+            ProfileProtocol.VMESS -> {
+                val net = normalizeTransport(cfg.transport)
+                val sec = cfg.security.trim().lowercase()
+                val obj = JSONObject().apply {
+                    put("v", "2")
+                    put("ps", remark)
+                    put("add", cfg.address.trim())
+                    put("port", cfg.port.toString())
+                    put("id", cfg.userIdOrPass.trim())
+                    put("aid", cfg.alterId.toString())
+                    put("scy", cfg.method.trim().ifBlank { "auto" })
+                    put("net", net)
+                    put("type", if (net == "tcp") cfg.headerType.trim().ifBlank { "none" } else "none")
+                    put("host", cfg.host.trim())
+                    put("path", if (net == "grpc") cfg.serviceName.ifBlank { cfg.path }.trim() else cfg.path.trim())
+                    put("tls", if (sec == "tls") "tls" else "")
+                    if (sec == "tls") {
+                        if (cfg.sni.isNotBlank()) put("sni", cfg.sni.trim())
+                        if (cfg.fingerprint.isNotBlank()) put("fp", cfg.fingerprint.trim())
+                        if (cfg.alpn.isNotBlank()) put("alpn", cfg.alpn.trim())
+                        if (cfg.allowInsecure) put("allowInsecure", true)
+                    }
+                }
+                val b64 = Base64.getEncoder().encodeToString(obj.toString().toByteArray(StandardCharsets.UTF_8))
+                "vmess://$b64"
+            }
+
+            ProfileProtocol.SHADOWSOCKS -> {
+                val creds = "${cfg.method.trim()}:${cfg.userIdOrPass}"
+                val b64 = Base64.getUrlEncoder().withoutPadding()
+                    .encodeToString(creds.toByteArray(StandardCharsets.UTF_8))
+                "ss://$b64@$hostPart:${cfg.port}#$encRemark"
+            }
+
+            else -> cfg.rawConfig
+        }
+    }
+
+    private fun formatHostForUri(host: String): String {
+        val clean = host.removePrefix("[").removeSuffix("]")
+        return if (clean.contains(':')) "[$clean]" else clean
+    }
+
+    private fun urlEncode(value: String): String {
+        if (value.isEmpty()) return ""
+        return URLEncoder.encode(value, StandardCharsets.UTF_8.name()).replace("+", "%20")
     }
 
     private fun normalizeTransport(net: String): String = when (net.trim().lowercase()) {

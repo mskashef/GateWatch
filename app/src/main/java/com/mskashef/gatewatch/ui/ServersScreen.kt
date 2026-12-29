@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -118,8 +119,8 @@ fun ServersScreen(
     onTestSubDelay: (Long) -> Unit,
     onRemoveFailed: () -> Unit,
     onSelectFastest: () -> Unit,
-    onEditJson: (VpnProfileEntity) -> Unit,
-    onRenameProfile: (VpnProfileEntity, String) -> Unit,
+    onCreateManual: () -> Unit,
+    onEditConfig: (VpnProfileEntity) -> Unit,
     onDeleteProfile: (VpnProfileEntity) -> Unit,
     onCopyMessage: () -> Unit,
     onSaveSubscription: (SubscriptionEntity?, String, String, String) -> Unit,
@@ -133,7 +134,6 @@ fun ServersScreen(
     var sortMenuOpen by remember { mutableStateOf(false) }
     var addMenuOpen by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
-    var renameTarget by remember { mutableStateOf<VpnProfileEntity?>(null) }
     var qrTarget by remember { mutableStateOf<VpnProfileEntity?>(null) }
     var showSubDialog by remember { mutableStateOf(false) }
     var editSubTarget by remember { mutableStateOf<SubscriptionEntity?>(null) }
@@ -314,6 +314,14 @@ fun ServersScreen(
                     }
                     DropdownMenu(expanded = addMenuOpen, onDismissRequest = { addMenuOpen = false }) {
                         DropdownMenuItem(
+                            text = { Text(stringResource(R.string.servers_create_form)) },
+                            leadingIcon = { Icon(Icons.Rounded.Tune, contentDescription = null) },
+                            onClick = {
+                                addMenuOpen = false
+                                onCreateManual()
+                            }
+                        )
+                        DropdownMenuItem(
                             text = { Text(stringResource(R.string.servers_add_paste)) },
                             leadingIcon = { Icon(Icons.Rounded.ContentPaste, contentDescription = null) },
                             onClick = {
@@ -439,7 +447,7 @@ fun ServersScreen(
                                 isTesting = profile.id in testingProfileIds,
                                 onSelect = { onSelectProfile(profile) },
                                 onTestDelay = { onTestOneDelay(profile) },
-                                onRename = { renameTarget = profile },
+                                onEdit = { onEditConfig(profile) },
                                 onShareQr = { qrTarget = profile },
                                 onDelete = { onDeleteProfile(profile) }
                             )
@@ -476,7 +484,7 @@ fun ServersScreen(
                                 isTesting = profile.id in testingProfileIds,
                                 onSelect = { onSelectProfile(profile) },
                                 onTestDelay = { onTestOneDelay(profile) },
-                                onRename = { renameTarget = profile },
+                                onEdit = { onEditConfig(profile) },
                                 onShareQr = { qrTarget = profile },
                                 onDelete = { onDeleteProfile(profile) }
                             )
@@ -521,22 +529,6 @@ fun ServersScreen(
                 showAddDialog = false
             },
             onDismiss = { showAddDialog = false }
-        )
-    }
-
-    val target = renameTarget
-    if (target != null) {
-        RenameProfileDialog(
-            initialName = target.name,
-            onEditJson = {
-                renameTarget = null
-                onEditJson(target)
-            },
-            onConfirm = { newName ->
-                onRenameProfile(target, newName)
-                renameTarget = null
-            },
-            onDismiss = { renameTarget = null }
         )
     }
 
@@ -932,7 +924,7 @@ private fun SignatureServerCard(
     isTesting: Boolean,
     onSelect: () -> Unit,
     onTestDelay: () -> Unit,
-    onRename: () -> Unit,
+    onEdit: () -> Unit,
     onShareQr: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -1088,10 +1080,10 @@ private fun SignatureServerCard(
                     .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onRename, modifier = Modifier.size(32.dp)) {
+                IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
                     Icon(
                         imageVector = Icons.Rounded.Edit,
-                        contentDescription = stringResource(R.string.servers_rename_title),
+                        contentDescription = stringResource(R.string.editor_tab_form),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(17.dp)
                     )
@@ -1265,47 +1257,6 @@ private fun AddProfileDialog(
             TextButton(
                 enabled = text.isNotBlank(),
                 onClick = { onImport(text) }
-            ) {
-                Text(stringResource(R.string.action_done))
-            }
-        }
-    )
-}
-
-@Composable
-private fun RenameProfileDialog(
-    initialName: String,
-    onEditJson: () -> Unit,
-    onConfirm: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    var name by remember { mutableStateOf(initialName) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.servers_rename_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                TextButton(onClick = onEditJson) {
-                    Text(stringResource(R.string.editor_open_json))
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = name.isNotBlank(),
-                onClick = { onConfirm(name.trim()) }
             ) {
                 Text(stringResource(R.string.action_done))
             }
