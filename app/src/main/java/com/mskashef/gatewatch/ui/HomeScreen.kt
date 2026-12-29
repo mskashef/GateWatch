@@ -20,17 +20,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AltRoute
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Block
-import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.GppBad
-import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.Router
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
@@ -48,12 +46,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mskashef.gatewatch.R
 import com.mskashef.gatewatch.core.Formatters
 import com.mskashef.gatewatch.data.AppSettings
 import com.mskashef.gatewatch.data.ProxyMode
 import com.mskashef.gatewatch.data.TotalsSummary
+import com.mskashef.gatewatch.data.VpnProfileEntity
 import com.mskashef.gatewatch.ui.components.IconBadge
 import com.mskashef.gatewatch.ui.components.SectionCard
 import com.mskashef.gatewatch.ui.components.SectionRowDivider
@@ -65,12 +65,14 @@ import com.mskashef.gatewatch.vpn.VpnRuntimeState
 fun HomeScreen(
     settings: AppSettings,
     vpnState: VpnRuntimeState,
+    activeProfile: VpnProfileEntity?,
     totals: TotalsSummary,
     scrollState: ScrollState = rememberScrollState(),
     onStartStop: () -> Unit,
     onSelectProxyMode: (ProxyMode) -> Unit,
     onDisableTlsInspection: () -> Unit,
     onOpenServers: () -> Unit,
+    onOpenRouting: () -> Unit,
     onOpenApps: () -> Unit,
     onOpenFirewall: () -> Unit,
     onOpenSettings: () -> Unit
@@ -79,7 +81,7 @@ fun HomeScreen(
     val heroColors = if (active) {
         listOf(Color(0xFF00695C), Color(0xFF00838F))
     } else {
-        listOf(Color(0xFF263238), Color(0xFF37474F))
+        listOf(Color(0xFF1F2937), Color(0xFF334155))
     }
 
     Column(
@@ -89,7 +91,7 @@ fun HomeScreen(
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Hero monitoring card
+        // First-class VPN Client hero card
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
@@ -104,7 +106,7 @@ fun HomeScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier
-                                .size(50.dp)
+                                .size(52.dp)
                                 .clip(CircleShape)
                                 .background(Color.White.copy(alpha = 0.16f)),
                             contentAlignment = Alignment.Center
@@ -120,7 +122,7 @@ fun HomeScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = stringResource(
-                                    if (active) R.string.home_status_active else R.string.home_status_inactive
+                                    if (active) R.string.home_vpn_connected else R.string.home_vpn_disconnected
                                 ),
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
@@ -129,30 +131,26 @@ fun HomeScreen(
                             Text(
                                 text = when {
                                     active && vpnState.proxyMode == ProxyMode.BUILTIN_XRAY ->
-                                        stringResource(
-                                            R.string.home_status_xray,
-                                            vpnState.activeProfileName ?: "Xray"
-                                        )
+                                        vpnState.activeProfileName ?: activeProfile?.name ?: "Xray"
                                     active && vpnState.upstreamProxyActive ->
-                                        stringResource(R.string.home_status_upstream, settings.upstreamProxyHost, settings.upstreamProxyPort)
-                                    active && settings.proxyMode == ProxyMode.EXTERNAL_SOCKS5 && !vpnState.upstreamProxyActive ->
-                                        stringResource(R.string.home_proxy_needs_restart)
+                                        "SOCKS5 ${settings.upstreamProxyHost}:${settings.upstreamProxyPort}"
                                     active && settings.proxyMode == ProxyMode.BUILTIN_XRAY && settings.activeProfileId == 0L ->
                                         stringResource(R.string.home_xray_no_profile)
-                                    active && settings.proxyMode == ProxyMode.BUILTIN_XRAY && vpnState.proxyMode != ProxyMode.BUILTIN_XRAY ->
+                                    active && settings.proxyMode != vpnState.proxyMode ->
                                         stringResource(R.string.home_proxy_needs_restart)
-                                    active && vpnState.tlsInspectionActive ->
-                                        stringResource(R.string.home_status_subtitle_inspect, vpnState.inspectedAppCount)
-                                    settings.proxyMode == ProxyMode.BUILTIN_XRAY && settings.activeProfileId == 0L ->
+                                    settings.proxyMode == ProxyMode.BUILTIN_XRAY && activeProfile != null ->
+                                        "${activeProfile.name} · ${activeProfile.protocol}"
+                                    settings.proxyMode == ProxyMode.BUILTIN_XRAY ->
                                         stringResource(R.string.home_xray_no_profile)
+                                    settings.proxyMode == ProxyMode.EXTERNAL_SOCKS5 ->
+                                        "SOCKS5 ${settings.upstreamProxyHost}:${settings.upstreamProxyPort}"
                                     else ->
-                                        stringResource(R.string.home_local_badge)
+                                        stringResource(R.string.home_mode_direct_desc)
                                 },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (
-                                    (active && settings.proxyMode == ProxyMode.EXTERNAL_SOCKS5 && !vpnState.upstreamProxyActive) ||
-                                    (active && settings.proxyMode == ProxyMode.BUILTIN_XRAY && vpnState.proxyMode != ProxyMode.BUILTIN_XRAY)
-                                ) {
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = if (active && settings.proxyMode != vpnState.proxyMode && settings.activeProfileId > 0L) {
                                     Color(0xFFFFD54F)
                                 } else {
                                     Color.White.copy(alpha = 0.85f)
@@ -176,37 +174,44 @@ fun HomeScreen(
                     }
 
                     Button(
-                        onClick = onStartStop,
+                        onClick = {
+                            if (!active && settings.proxyMode == ProxyMode.BUILTIN_XRAY && activeProfile == null) {
+                                onOpenServers()
+                            } else {
+                                onStartStop()
+                            }
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp),
-                        shape = RoundedCornerShape(15.dp),
+                            .height(54.dp),
+                        shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (active) Color.White else Color(0xFF26C6DA),
-                            contentColor = if (active) Color(0xFF004D40) else Color(0xFF00252A)
+                            containerColor = if (active) Color.White else Color(0xFF38BDF8),
+                            contentColor = if (active) Color(0xFF004D40) else Color(0xFF00242B)
                         )
                     ) {
                         Icon(
-                            imageVector = if (active) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                            contentDescription = null
+                            imageVector = Icons.Rounded.PowerSettingsNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = stringResource(if (active) R.string.action_stop else R.string.action_start),
+                            text = stringResource(if (active) R.string.home_action_disconnect else R.string.home_action_connect),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1
                         )
                     }
 
-                    // 3-way routing mode selector: Direct | Built-in Xray | External SOCKS5
+                    // Clean 3-way routing mode selector
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         val modes = listOf(
-                            ProxyMode.DIRECT to R.string.home_mode_direct,
                             ProxyMode.BUILTIN_XRAY to R.string.home_mode_xray,
+                            ProxyMode.DIRECT to R.string.home_mode_direct,
                             ProxyMode.EXTERNAL_SOCKS5 to R.string.home_mode_external
                         )
                         modes.forEach { (mode, labelRes) ->
@@ -217,7 +222,7 @@ fun HomeScreen(
                                     .height(38.dp)
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable {
-                                        if (mode == ProxyMode.BUILTIN_XRAY && settings.activeProfileId == 0L) {
+                                        if (mode == ProxyMode.BUILTIN_XRAY && activeProfile == null) {
                                             onOpenServers()
                                         } else {
                                             onSelectProxyMode(mode)
@@ -246,7 +251,7 @@ fun HomeScreen(
             }
         }
 
-        // Prominent warning banner whenever Advanced HTTPS inspection is left enabled
+        // Warning banner only when Developer HTTPS inspection is left ON
         if (settings.tlsInspectionEnabled) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -297,7 +302,7 @@ fun HomeScreen(
             }
         }
 
-        // Current session stats
+        // Current session traffic
         if (active) {
             Text(
                 text = stringResource(R.string.home_session_title),
@@ -334,46 +339,36 @@ fun HomeScreen(
             }
         }
 
-        // Stored history stats
-        Text(
-            text = stringResource(R.string.home_stored_title),
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(horizontal = 8.dp)
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            StatTile(
-                label = stringResource(R.string.home_stat_connections),
-                value = totals.connectionCount.toString(),
-                icon = Icons.Rounded.SwapVert,
-                tint = Color(0xFF5C6BC0),
-                modifier = Modifier.weight(1f)
-            )
-            StatTile(
-                label = stringResource(R.string.home_stat_apps),
-                value = totals.uniqueApps.toString(),
-                icon = Icons.Rounded.Apps,
-                tint = Color(0xFF43A047),
-                modifier = Modifier.weight(1f)
-            )
-            StatTile(
-                label = stringResource(R.string.home_stat_domains),
-                value = totals.uniqueDomains.toString(),
-                icon = Icons.Rounded.Dns,
-                tint = Color(0xFF00ACC1),
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        // Quick status cards
+        // Quick VPN client controls
         SectionCard(title = stringResource(R.string.home_features_title)) {
             SettingActionRow(
+                icon = Icons.Rounded.Public,
+                badgeColor = Color(0xFF00897B),
+                title = stringResource(R.string.nav_servers),
+                subtitle = activeProfile?.let { "${it.name} · ${it.protocol}" }
+                    ?: stringResource(R.string.home_xray_no_profile),
+                showChevron = true,
+                onClick = onOpenServers
+            )
+            SectionRowDivider()
+            val bypassSummary = buildList {
+                if (settings.bypassLan) add("LAN")
+                if (settings.bypassIran) add("IR")
+                if (settings.fragmentEnabled) add("Fragment")
+                if (settings.fakeDnsEnabled) add("FakeDNS")
+            }.joinToString(" · ").ifEmpty { stringResource(R.string.routing_all_proxy) }
+            SettingActionRow(
+                icon = Icons.Rounded.AltRoute,
+                badgeColor = Color(0xFF1E88E5),
+                title = stringResource(R.string.routing_title),
+                subtitle = bypassSummary,
+                showChevron = true,
+                onClick = onOpenRouting
+            )
+            SectionRowDivider()
+            SettingActionRow(
                 icon = Icons.Rounded.GppBad,
-                badgeColor = if (settings.firewallEnabled && (settings.blockTrackersEnabled || settings.blockedPackages.isNotEmpty() || settings.blockedDomains.isNotEmpty())) {
+                badgeColor = if (settings.firewallEnabled && (settings.blockedCategories.isNotEmpty() || settings.blockedPackages.isNotEmpty() || settings.blockedDomains.isNotEmpty())) {
                     Color(0xFFD32F2F)
                 } else {
                     Color(0xFF607D8B)
@@ -394,50 +389,24 @@ fun HomeScreen(
                 badgeColor = Color(0xFF43A047),
                 title = stringResource(R.string.nav_apps),
                 subtitle = stringResource(R.string.home_view_apps),
-                trailingText = totals.uniqueApps.toString(),
+                trailingText = if (totals.uniqueApps > 0) totals.uniqueApps.toString() else null,
                 showChevron = true,
                 onClick = onOpenApps
             )
             SectionRowDivider()
             SettingActionRow(
-                icon = Icons.Rounded.Router,
-                badgeColor = when (settings.proxyMode) {
-                    ProxyMode.BUILTIN_XRAY -> Color(0xFF00897B)
-                    ProxyMode.EXTERNAL_SOCKS5 -> Color(0xFF1E88E5)
-                    ProxyMode.DIRECT -> Color(0xFF546E7A)
-                },
-                title = stringResource(R.string.proxy_section_title),
-                subtitle = when (settings.proxyMode) {
-                    ProxyMode.BUILTIN_XRAY -> stringResource(
-                        R.string.home_status_xray,
-                        vpnState.activeProfileName ?: "Xray"
-                    )
-                    ProxyMode.EXTERNAL_SOCKS5 -> "SOCKS5 ${settings.upstreamProxyHost}:${settings.upstreamProxyPort}"
-                    ProxyMode.DIRECT -> stringResource(R.string.proxy_off_summary)
-                },
+                icon = Icons.Rounded.SwapVert,
+                badgeColor = if (settings.trafficLoggingEnabled) Color(0xFF5C6BC0) else Color(0xFF607D8B),
+                title = stringResource(R.string.settings_traffic_logging),
+                subtitle = stringResource(
+                    if (settings.trafficLoggingEnabled) R.string.home_logging_on else R.string.home_logging_off
+                ),
+                trailingText = if (settings.trafficLoggingEnabled) stringResource(R.string.home_proxy_on) else stringResource(R.string.home_proxy_off),
                 showChevron = true,
-                onClick = if (settings.proxyMode == ProxyMode.BUILTIN_XRAY) onOpenServers else onOpenSettings
+                onClick = onOpenSettings
             )
         }
 
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
-        ) {
-            Row(
-                modifier = Modifier.padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconBadge(icon = Icons.Rounded.Public, color = Color(0xFF1E88E5), size = 32.dp, iconSize = 18.dp)
-                Spacer(modifier = Modifier.width(12.dp))
-                Text(
-                    text = stringResource(R.string.home_privacy_note_v4),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                )
-            }
-        }
         Spacer(modifier = Modifier.height(6.dp))
     }
 }

@@ -70,7 +70,22 @@ data class AppSettings(
     val upstreamProxyUser: String,
     val upstreamProxyPass: String,
     val upstreamProxyAppPackage: String?,
-    val autoScrollConnections: Boolean
+    val autoScrollConnections: Boolean,
+    // Traffic metadata logging (opt-in, decoupled from VPN & Firewall)
+    val trafficLoggingEnabled: Boolean,
+    // Phase 3: Smart Routing, DNS, Xray tuning, and per-app Direct bypass
+    val bypassLan: Boolean,
+    val bypassIran: Boolean,
+    val customDirectRules: Set<String>,
+    val customProxyRules: Set<String>,
+    val customBlockRules: Set<String>,
+    val remoteDns: String,
+    val domesticDns: String,
+    val fakeDnsEnabled: Boolean,
+    val fragmentEnabled: Boolean,
+    val muxEnabled: Boolean,
+    val allowInsecureGlobal: Boolean,
+    val directPackages: Set<String>
 )
 
 class AppSettingsStore(context: Context) {
@@ -133,7 +148,20 @@ class AppSettingsStore(context: Context) {
             upstreamProxyUser = prefs.getString(KEY_UPSTREAM_USER, "") ?: "",
             upstreamProxyPass = prefs.getString(KEY_UPSTREAM_PASS, "") ?: "",
             upstreamProxyAppPackage = prefs.getString(KEY_UPSTREAM_APP_PKG, null)?.ifBlank { null },
-            autoScrollConnections = prefs.getBoolean(KEY_AUTO_SCROLL_CONNECTIONS, false)
+            autoScrollConnections = prefs.getBoolean(KEY_AUTO_SCROLL_CONNECTIONS, false),
+            trafficLoggingEnabled = prefs.getBoolean(KEY_TRAFFIC_LOGGING, false),
+            bypassLan = prefs.getBoolean(KEY_BYPASS_LAN, true),
+            bypassIran = prefs.getBoolean(KEY_BYPASS_IRAN, true),
+            customDirectRules = prefs.getStringSet(KEY_DIRECT_RULES, emptySet())?.toSet() ?: emptySet(),
+            customProxyRules = prefs.getStringSet(KEY_PROXY_RULES, emptySet())?.toSet() ?: emptySet(),
+            customBlockRules = prefs.getStringSet(KEY_BLOCK_RULES, emptySet())?.toSet() ?: emptySet(),
+            remoteDns = prefs.getString(KEY_REMOTE_DNS, "https://1.1.1.1/dns-query")?.ifBlank { "https://1.1.1.1/dns-query" } ?: "https://1.1.1.1/dns-query",
+            domesticDns = prefs.getString(KEY_DOMESTIC_DNS, "223.5.5.5")?.ifBlank { "223.5.5.5" } ?: "223.5.5.5",
+            fakeDnsEnabled = prefs.getBoolean(KEY_FAKE_DNS, false),
+            fragmentEnabled = prefs.getBoolean(KEY_FRAGMENT, false),
+            muxEnabled = prefs.getBoolean(KEY_MUX, false),
+            allowInsecureGlobal = prefs.getBoolean(KEY_ALLOW_INSECURE, false),
+            directPackages = prefs.getStringSet(KEY_DIRECT_PACKAGES, emptySet())?.toSet() ?: emptySet()
         )
     }
 
@@ -284,6 +312,64 @@ class AppSettingsStore(context: Context) {
         putBoolean(KEY_AUTO_SCROLL_CONNECTIONS, enabled)
     }
 
+    fun setTrafficLoggingEnabled(enabled: Boolean) = update {
+        putBoolean(KEY_TRAFFIC_LOGGING, enabled)
+    }
+
+    fun setBypassLan(enabled: Boolean) = update {
+        putBoolean(KEY_BYPASS_LAN, enabled)
+    }
+
+    fun setBypassIran(enabled: Boolean) = update {
+        putBoolean(KEY_BYPASS_IRAN, enabled)
+    }
+
+    fun addRoutingRule(target: String, rule: String) {
+        val clean = rule.trim().lowercase()
+        if (clean.isEmpty() || clean.contains(' ')) return
+        val key = when (target) {
+            "direct" -> KEY_DIRECT_RULES
+            "proxy" -> KEY_PROXY_RULES
+            else -> KEY_BLOCK_RULES
+        }
+        val current = (prefs.getStringSet(key, emptySet())?.toMutableSet() ?: mutableSetOf())
+        current.add(clean)
+        update { putStringSet(key, current) }
+    }
+
+    fun removeRoutingRule(target: String, rule: String) {
+        val key = when (target) {
+            "direct" -> KEY_DIRECT_RULES
+            "proxy" -> KEY_PROXY_RULES
+            else -> KEY_BLOCK_RULES
+        }
+        val current = (prefs.getStringSet(key, emptySet())?.toMutableSet() ?: mutableSetOf())
+        current.remove(rule)
+        update { putStringSet(key, current) }
+    }
+
+    fun setDnsSettings(remoteDns: String, domesticDns: String, fakeDns: Boolean) = update {
+        putString(KEY_REMOTE_DNS, remoteDns.trim().ifEmpty { "https://1.1.1.1/dns-query" })
+        putString(KEY_DOMESTIC_DNS, domesticDns.trim().ifEmpty { "223.5.5.5" })
+        putBoolean(KEY_FAKE_DNS, fakeDns)
+    }
+
+    fun setFragmentEnabled(enabled: Boolean) = update {
+        putBoolean(KEY_FRAGMENT, enabled)
+    }
+
+    fun setMuxEnabled(enabled: Boolean) = update {
+        putBoolean(KEY_MUX, enabled)
+    }
+
+    fun setAllowInsecureGlobal(enabled: Boolean) = update {
+        putBoolean(KEY_ALLOW_INSECURE, enabled)
+    }
+
+    fun setDirectPackages(packages: Set<String>) = update {
+        putStringSet(KEY_DIRECT_PACKAGES, packages.toSet())
+    }
+
     private fun normalizeDomain(raw: String): String? {
         val clean = raw.trim().lowercase().removePrefix("*.").trimEnd('.')
         return clean.takeIf { it.isNotEmpty() && !it.contains(' ') }
@@ -318,5 +404,18 @@ class AppSettingsStore(context: Context) {
         private const val KEY_UPSTREAM_PASS = "upstream_proxy_pass"
         private const val KEY_UPSTREAM_APP_PKG = "upstream_proxy_app_pkg"
         private const val KEY_AUTO_SCROLL_CONNECTIONS = "auto_scroll_connections"
+        private const val KEY_TRAFFIC_LOGGING = "traffic_logging_enabled"
+        private const val KEY_BYPASS_LAN = "routing_bypass_lan"
+        private const val KEY_BYPASS_IRAN = "routing_bypass_iran"
+        private const val KEY_DIRECT_RULES = "routing_direct_rules"
+        private const val KEY_PROXY_RULES = "routing_proxy_rules"
+        private const val KEY_BLOCK_RULES = "routing_block_rules"
+        private const val KEY_REMOTE_DNS = "dns_remote"
+        private const val KEY_DOMESTIC_DNS = "dns_domestic"
+        private const val KEY_FAKE_DNS = "dns_fake"
+        private const val KEY_FRAGMENT = "xray_fragment"
+        private const val KEY_MUX = "xray_mux"
+        private const val KEY_ALLOW_INSECURE = "xray_allow_insecure"
+        private const val KEY_DIRECT_PACKAGES = "routing_direct_packages"
     }
 }

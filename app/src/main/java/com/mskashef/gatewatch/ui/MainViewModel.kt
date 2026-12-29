@@ -302,6 +302,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     ) = settingsStore.setUpstreamProxy(enabled, host, port, user, pass, appPackage)
 
     fun setAutoScrollConnections(enabled: Boolean) = settingsStore.setAutoScrollConnections(enabled)
+    fun setTrafficLoggingEnabled(enabled: Boolean) = settingsStore.setTrafficLoggingEnabled(enabled)
+    fun setBypassLan(enabled: Boolean) = settingsStore.setBypassLan(enabled)
+    fun setBypassIran(enabled: Boolean) = settingsStore.setBypassIran(enabled)
+    fun addRoutingRule(target: String, rule: String) = settingsStore.addRoutingRule(target, rule)
+    fun removeRoutingRule(target: String, rule: String) = settingsStore.removeRoutingRule(target, rule)
+    fun setDnsSettings(remote: String, domestic: String, fakeDns: Boolean) =
+        settingsStore.setDnsSettings(remote, domestic, fakeDns)
+    fun setFragmentEnabled(enabled: Boolean) = settingsStore.setFragmentEnabled(enabled)
+    fun setMuxEnabled(enabled: Boolean) = settingsStore.setMuxEnabled(enabled)
+    fun setAllowInsecureGlobal(enabled: Boolean) = settingsStore.setAllowInsecureGlobal(enabled)
+    fun setDirectPackages(packages: Set<String>) = settingsStore.setDirectPackages(packages)
 
     fun setProxyMode(mode: ProxyMode) = settingsStore.setProxyMode(mode)
 

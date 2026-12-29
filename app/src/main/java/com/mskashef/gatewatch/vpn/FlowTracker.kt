@@ -69,6 +69,7 @@ class FlowTracker(
     private val uidResolver: UidResolver,
     private val protectFn: (Int) -> Boolean,
     private val firewallProvider: () -> FirewallSnapshot,
+    private val loggingEnabledProvider: () -> Boolean,
     private val singleAppPackage: String?,
     private val singleAppUid: Int?,
     private val inspectedUids: Set<Int> = emptySet(),
@@ -490,45 +491,54 @@ class FlowTracker(
 
     private suspend fun flushToDb() {
         runCatching {
-            val toInsert = mutableListOf<Pair<ActiveFlow, FlowEntity>>()
-            val toUpdate = mutableListOf<FlowEntity>()
-
+            val loggingEnabled = loggingEnabledProvider()
             val drainedClosed = mutableListOf<ActiveFlow>()
             while (true) {
                 val item = pendingClosed.poll() ?: break
                 drainedClosed.add(item)
             }
 
-            val candidates = ArrayList<ActiveFlow>(activeFlows.values.size + drainedClosed.size)
-            candidates.addAll(activeFlows.values)
-            candidates.addAll(drainedClosed)
+            if (loggingEnabled) {
+                val toInsert = mutableListOf<Pair<ActiveFlow, FlowEntity>>()
+                val toUpdate = mutableListOf<FlowEntity>()
 
-            for (flow in candidates) {
-                if (!flow.dirty) continue
-                flow.dirty = false
-                val entity = flow.toEntity().copy(isSingleAppMode = isSingleApp)
-                if (flow.dbId == 0L) {
-                    toInsert.add(flow to entity)
-                } else {
-                    toUpdate.add(entity)
+                val candidates = ArrayList<ActiveFlow>(activeFlows.values.size + drainedClosed.size)
+                candidates.addAll(activeFlows.values)
+                candidates.addAll(drainedClosed)
+
+                for (flow in candidates) {
+                    if (!flow.dirty) continue
+                    flow.dirty = false
+                    val entity = flow.toEntity().copy(isSingleAppMode = isSingleApp)
+                    if (flow.dbId == 0L) {
+                        toInsert.add(flow to entity)
+                    } else {
+                        toUpdate.add(entity)
+                    }
                 }
-            }
 
-            for ((flow, entity) in toInsert) {
-                val id = dao.insertFlow(entity)
-                flow.dbId = id
-            }
-            if (toUpdate.isNotEmpty()) {
-                dao.updateFlows(toUpdate)
-            }
+                for ((flow, entity) in toInsert) {
+                    val id = dao.insertFlow(entity)
+                    flow.dbId = id
+                }
+                if (toUpdate.isNotEmpty()) {
+                    dao.updateFlows(toUpdate)
+                }
 
-            val dnsBatch = mutableListOf<DnsEntity>()
-            while (dnsBatch.size < 200) {
-                val event = pendingDns.poll() ?: break
-                dnsBatch.add(event)
-            }
-            if (dnsBatch.isNotEmpty()) {
-                dao.insertDnsEvents(dnsBatch)
+                val dnsBatch = mutableListOf<DnsEntity>()
+                while (dnsBatch.size < 200) {
+                    val event = pendingDns.poll() ?: break
+                    dnsBatch.add(event)
+                }
+                if (dnsBatch.isNotEmpty()) {
+                    dao.insertDnsEvents(dnsBatch)
+                }
+            } else {
+                // Keep session counters & firewall active while discarding stored metadata logs
+                while (pendingDns.poll() != null) {}
+                for (flow in activeFlows.values) {
+                    flow.dirty = false
+                }
             }
 
             VpnStatusBus.update { current ->

@@ -20,6 +20,7 @@ import com.mskashef.gatewatch.R
 import com.mskashef.gatewatch.core.LocaleManager
 import com.mskashef.gatewatch.data.CaptureMode
 import com.mskashef.gatewatch.data.ProxyMode
+import com.mskashef.gatewatch.proxy.XrayBuildOptions
 import com.mskashef.gatewatch.proxy.XrayConfigBuilder
 import com.mskashef.gatewatch.proxy.XrayCoreManager
 import kotlinx.coroutines.runBlocking
@@ -132,10 +133,24 @@ class GateWatchVpnService : VpnService() {
 
         // Start embedded Xray-core inside GateWatch's own UID before establishing TUN
         if (useBuiltinXray) {
+            val buildOptions = XrayBuildOptions(
+                bypassLan = settings.bypassLan,
+                bypassIran = settings.bypassIran,
+                customDirectRules = settings.customDirectRules,
+                customProxyRules = settings.customProxyRules,
+                customBlockRules = settings.customBlockRules,
+                remoteDns = settings.remoteDns,
+                domesticDns = settings.domesticDns,
+                fakeDnsEnabled = settings.fakeDnsEnabled,
+                fragmentEnabled = settings.fragmentEnabled,
+                muxEnabled = settings.muxEnabled,
+                allowInsecureGlobal = settings.allowInsecureGlobal
+            )
             val configRes = XrayConfigBuilder.build(
                 rawConfig = activeProfile.rawConfig,
                 socksPort = upstreamPort,
-                socksHost = "127.0.0.1"
+                socksHost = "127.0.0.1",
+                options = buildOptions
             )
             val configJson = configRes.getOrElse { err ->
                 val msg = localizedCtx.getString(R.string.servers_xray_error, err.message ?: "invalid config")
@@ -181,6 +196,14 @@ class GateWatchVpnService : VpnService() {
                 .onFailure { Log.e(TAG, "addDisallowedApplication($upstreamAppPkg) failed", it) }
         }
 
+        // Per-app Direct bypass (apps that bypass VPN/Xray directly; ignored if blocked by firewall)
+        val blockedSet = settings.blockedPackages
+        for (pkg in settings.directPackages) {
+            if (pkg == packageName || pkg == upstreamAppPkg || pkg in blockedSet) continue
+            runCatching { builder.addDisallowedApplication(pkg) }
+                .onFailure { Log.w(TAG, "addDisallowedApplication($pkg) failed", it) }
+        }
+
         val pfd = runCatching { builder.establish() }.getOrNull()
         if (pfd == null) {
             xrayCore?.stop()
@@ -223,6 +246,9 @@ class GateWatchVpnService : VpnService() {
                     blockedPackages = s.blockedPackages,
                     blockedDomains = s.blockedDomains
                 )
+            },
+            loggingEnabledProvider = {
+                app.settingsStore.settings.value.trafficLoggingEnabled
             },
             singleAppPackage = null,
             singleAppUid = null,

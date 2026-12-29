@@ -89,6 +89,7 @@ fun ConnectionsScreen(
     onFilterChange: (ConnectionFilter) -> Unit,
     onClearAppFilter: () -> Unit,
     onToggleAutoScroll: (Boolean) -> Unit,
+    onEnableTrafficLogging: () -> Unit,
     onSelectFlow: (FlowEntity) -> Unit
 ) {
     var showDns by remember { mutableStateOf(false) }
@@ -187,6 +188,33 @@ fun ConnectionsScreen(
                     },
                     label = { Text(stringResource(R.string.connections_auto_scroll), maxLines = 1) }
                 )
+            }
+
+            if (!settings.trafficLoggingEnabled) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = stringResource(R.string.connections_logging_off_banner),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        androidx.compose.material3.TextButton(onClick = onEnableTrafficLogging) {
+                            Text(stringResource(R.string.connections_logging_enable), fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
             }
 
             OutlinedTextField(

@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AltRoute
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DataObject
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Router
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
@@ -84,6 +86,8 @@ fun SettingsScreen(
     onDynamicColorChange: (Boolean) -> Unit,
     onCalendarChange: (CalendarType) -> Unit,
     onRetentionChange: (Int) -> Unit,
+    onTrafficLoggingChange: (Boolean) -> Unit,
+    onOpenRouting: () -> Unit,
     onMaskSensitiveHeadersChange: (Boolean) -> Unit,
     onSaveUpstreamProxy: (Boolean, String, Int, String, String, String?) -> Unit,
     onOpenProxyAppPicker: () -> Unit,
@@ -155,6 +159,18 @@ fun SettingsScreen(
                 ),
                 showChevron = true,
                 onClick = { showCalendarDialog = true }
+            )
+        }
+
+        // Routing & DNS (Xray)
+        SectionCard(title = stringResource(R.string.routing_title)) {
+            SettingActionRow(
+                icon = Icons.Rounded.AltRoute,
+                badgeColor = Color(0xFF1E88E5),
+                title = stringResource(R.string.routing_title),
+                subtitle = stringResource(R.string.routing_settings_desc),
+                showChevron = true,
+                onClick = onOpenRouting
             )
         }
 
@@ -235,8 +251,17 @@ fun SettingsScreen(
             }
         }
 
-        // Storage & privacy
+        // Traffic logging & storage (decoupled from VPN & Firewall)
         SectionCard(title = stringResource(R.string.settings_section_capture)) {
+            SettingSwitchRow(
+                icon = Icons.Rounded.SwapVert,
+                badgeColor = Color(0xFF5C6BC0),
+                title = stringResource(R.string.settings_traffic_logging),
+                subtitle = stringResource(R.string.settings_traffic_logging_desc),
+                checked = settings.trafficLoggingEnabled,
+                onCheckedChange = onTrafficLoggingChange
+            )
+            SectionRowDivider()
             SettingActionRow(
                 icon = Icons.Rounded.History,
                 badgeColor = Color(0xFFF57C00),

@@ -70,6 +70,7 @@ import com.mskashef.gatewatch.ui.HttpExchangeDetailScreen
 import com.mskashef.gatewatch.ui.HttpInspectorScreen
 import com.mskashef.gatewatch.ui.MainViewModel
 import com.mskashef.gatewatch.ui.MultiAppPickerDialog
+import com.mskashef.gatewatch.ui.RoutingScreen
 import com.mskashef.gatewatch.ui.ServersScreen
 import com.mskashef.gatewatch.ui.SettingsScreen
 import com.mskashef.gatewatch.ui.theme.GateWatchTheme
@@ -90,6 +91,7 @@ private enum class NavTab(val labelRes: Int, val icon: ImageVector) {
 private enum class PickerPurpose {
     INSPECT_APPS,
     BLOCKED_APPS,
+    DIRECT_APPS,
     PROXY_APP
 }
 
@@ -182,6 +184,7 @@ private fun GateWatchRoot(
     var activePicker by remember { mutableStateOf<PickerPurpose?>(null) }
     var showHttpInspector by remember { mutableStateOf(false) }
     var showAppsSummary by remember { mutableStateOf(false) }
+    var showRoutingScreen by remember { mutableStateOf(false) }
 
     // Hoist scroll states above tab switching and overlay returns so scroll position is preserved
     val homeScrollState = rememberScrollState()
@@ -380,6 +383,77 @@ private fun GateWatchRoot(
         return
     }
 
+    fun restartIfXrayRunning() {
+        if (vpnState.isRunning && settings.proxyMode == ProxyMode.BUILTIN_XRAY) {
+            GateWatchVpnService.restart(activity)
+            scope.launch {
+                snackbarHostState.showSnackbar(context.getString(R.string.proxy_restarting_applied))
+            }
+        }
+    }
+
+    if (showRoutingScreen) {
+        BackHandler { showRoutingScreen = false }
+        RoutingScreen(
+            settings = settings,
+            onToggleBypassLan = {
+                viewModel.setBypassLan(it)
+                restartIfXrayRunning()
+            },
+            onToggleBypassIran = {
+                viewModel.setBypassIran(it)
+                restartIfXrayRunning()
+            },
+            onOpenDirectAppsPicker = {
+                viewModel.loadInstalledApps()
+                activePicker = PickerPurpose.DIRECT_APPS
+            },
+            onAddRule = { target, rule ->
+                viewModel.addRoutingRule(target, rule)
+                restartIfXrayRunning()
+            },
+            onRemoveRule = { target, rule ->
+                viewModel.removeRoutingRule(target, rule)
+                restartIfXrayRunning()
+            },
+            onSaveDns = { remote, domestic, fake ->
+                viewModel.setDnsSettings(remote, domestic, fake)
+                restartIfXrayRunning()
+            },
+            onToggleFragment = {
+                viewModel.setFragmentEnabled(it)
+                restartIfXrayRunning()
+            },
+            onToggleMux = {
+                viewModel.setMuxEnabled(it)
+                restartIfXrayRunning()
+            },
+            onToggleAllowInsecure = {
+                viewModel.setAllowInsecureGlobal(it)
+                restartIfXrayRunning()
+            },
+            onBack = { showRoutingScreen = false }
+        )
+        // Allow DIRECT_APPS picker dialog to appear over RoutingScreen
+        if (activePicker == PickerPurpose.DIRECT_APPS) {
+            MultiAppPickerDialog(
+                apps = installedApps,
+                isLoading = isLoadingApps,
+                selectedPackages = settings.directPackages,
+                uidResolver = viewModel.uidResolver,
+                titleOverride = stringResource(R.string.routing_direct_apps_title, settings.directPackages.size),
+                onConfirm = { pkgs ->
+                    viewModel.setDirectPackages(pkgs)
+                    if (vpnState.isRunning) {
+                        GateWatchVpnService.restart(activity)
+                    }
+                },
+                onDismiss = { activePicker = null }
+            )
+        }
+        return
+    }
+
     val appDetail = selectedAppSummary
     if (appDetail != null) {
         AppDetailScreen(
@@ -477,6 +551,7 @@ private fun GateWatchRoot(
                 NavTab.HOME -> HomeScreen(
                     settings = settings,
                     vpnState = vpnState,
+                    activeProfile = vpnProfiles.firstOrNull { it.id == settings.activeProfileId },
                     totals = totals,
                     scrollState = homeScrollState,
                     onStartStop = ::startOrStopVpn,
@@ -498,6 +573,7 @@ private fun GateWatchRoot(
                         }
                     },
                     onOpenServers = { currentTab = NavTab.SERVERS },
+                    onOpenRouting = { showRoutingScreen = true },
                     onOpenApps = { showAppsSummary = true },
                     onOpenFirewall = { currentTab = NavTab.FIREWALL },
                     onOpenSettings = { currentTab = NavTab.SETTINGS }
@@ -615,6 +691,7 @@ private fun GateWatchRoot(
                     onFilterChange = viewModel::setProtocolFilter,
                     onClearAppFilter = { viewModel.filterByApp(null, null) },
                     onToggleAutoScroll = viewModel::setAutoScrollConnections,
+                    onEnableTrafficLogging = { viewModel.setTrafficLoggingEnabled(true) },
                     onSelectFlow = viewModel::selectFlow
                 )
 
@@ -648,6 +725,8 @@ private fun GateWatchRoot(
                     onDynamicColorChange = viewModel::setDynamicColor,
                     onCalendarChange = viewModel::setCalendarType,
                     onRetentionChange = viewModel::setRetentionDays,
+                    onTrafficLoggingChange = viewModel::setTrafficLoggingEnabled,
+                    onOpenRouting = { showRoutingScreen = true },
                     onMaskSensitiveHeadersChange = viewModel::setMaskSensitiveHeaders,
                     onSaveUpstreamProxy = { enabled, host, port, user, pass, appPkg ->
                         viewModel.setUpstreamProxy(enabled, host, port, user, pass, appPkg)
@@ -704,6 +783,8 @@ private fun GateWatchRoot(
             onConfirm = { viewModel.setBlockedPackages(it) },
             onDismiss = { activePicker = null }
         )
+
+        PickerPurpose.DIRECT_APPS -> Unit
 
         PickerPurpose.PROXY_APP -> MultiAppPickerDialog(
             apps = installedApps,
