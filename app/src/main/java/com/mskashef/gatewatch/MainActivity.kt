@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.GppBad
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SwapVert
@@ -56,6 +57,7 @@ import androidx.core.content.ContextCompat
 import com.mskashef.gatewatch.core.AppLanguage
 import com.mskashef.gatewatch.core.LocaleManager
 import com.mskashef.gatewatch.data.ExportFormat
+import com.mskashef.gatewatch.data.ProxyMode
 import com.mskashef.gatewatch.ui.AppDetailScreen
 import com.mskashef.gatewatch.ui.AppsSummaryScreen
 import com.mskashef.gatewatch.ui.ConnectionDetailScreen
@@ -66,6 +68,7 @@ import com.mskashef.gatewatch.ui.HttpExchangeDetailScreen
 import com.mskashef.gatewatch.ui.HttpInspectorScreen
 import com.mskashef.gatewatch.ui.MainViewModel
 import com.mskashef.gatewatch.ui.MultiAppPickerDialog
+import com.mskashef.gatewatch.ui.ServersScreen
 import com.mskashef.gatewatch.ui.SettingsScreen
 import com.mskashef.gatewatch.ui.theme.GateWatchTheme
 import com.mskashef.gatewatch.vpn.GateWatchVpnService
@@ -76,9 +79,9 @@ import java.util.Locale
 
 private enum class NavTab(val labelRes: Int, val icon: ImageVector) {
     HOME(R.string.nav_home, Icons.Rounded.Shield),
+    SERVERS(R.string.nav_servers, Icons.Rounded.Public),
     CONNECTIONS(R.string.nav_connections, Icons.Rounded.SwapVert),
     FIREWALL(R.string.nav_firewall, Icons.Rounded.GppBad),
-    APPS(R.string.nav_apps, Icons.Rounded.Apps),
     SETTINGS(R.string.nav_settings, Icons.Rounded.Settings)
 }
 
@@ -152,6 +155,7 @@ private fun GateWatchRoot(
     val flows by viewModel.filteredFlows.collectAsState()
     val dnsEvents by viewModel.dnsEvents.collectAsState()
     val appSummaries by viewModel.appSummaries.collectAsState()
+    val vpnProfiles by viewModel.vpnProfiles.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
     val protocolFilter by viewModel.protocolFilter.collectAsState()
     val appFilterLabel by viewModel.appFilterLabel.collectAsState()
@@ -171,6 +175,7 @@ private fun GateWatchRoot(
     var currentTab by remember { mutableStateOf(NavTab.HOME) }
     var activePicker by remember { mutableStateOf<PickerPurpose?>(null) }
     var showHttpInspector by remember { mutableStateOf(false) }
+    var showAppsSummary by remember { mutableStateOf(false) }
 
     // Hoist scroll states above tab switching and overlay returns so scroll position is preserved
     val homeScrollState = rememberScrollState()
@@ -333,10 +338,39 @@ private fun GateWatchRoot(
             onViewConnections = {
                 viewModel.filterByApp(appDetail.uid, appDetail.appName)
                 viewModel.selectAppSummary(null)
+                showAppsSummary = false
                 currentTab = NavTab.CONNECTIONS
             },
             onBack = { viewModel.selectAppSummary(null) }
         )
+        return
+    }
+
+    if (showAppsSummary) {
+        BackHandler { showAppsSummary = false }
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text(stringResource(R.string.nav_apps), fontWeight = FontWeight.Bold) },
+                    navigationIcon = {
+                        IconButton(onClick = { showAppsSummary = false }) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = stringResource(R.string.action_back)
+                            )
+                        }
+                    }
+                )
+            }
+        ) { padding ->
+            Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+                AppsSummaryScreen(
+                    summaries = appSummaries,
+                    uidResolver = viewModel.uidResolver,
+                    onSelectApp = { summary -> viewModel.selectAppSummary(summary) }
+                )
+            }
+        }
         return
     }
 
@@ -392,25 +426,13 @@ private fun GateWatchRoot(
                     totals = totals,
                     scrollState = homeScrollState,
                     onStartStop = ::startOrStopVpn,
-                    onToggleUpstreamProxy = {
-                        val next = !settings.upstreamProxyEnabled
-                        viewModel.setUpstreamProxy(
-                            enabled = next,
-                            host = settings.upstreamProxyHost,
-                            port = settings.upstreamProxyPort,
-                            user = settings.upstreamProxyUser,
-                            pass = settings.upstreamProxyPass,
-                            appPackage = settings.upstreamProxyAppPackage
-                        )
+                    onSelectProxyMode = { mode ->
+                        viewModel.setProxyMode(mode)
                         if (vpnState.isRunning) {
                             GateWatchVpnService.restart(activity)
-                        }
-                        scope.launch {
-                            snackbarHostState.showSnackbar(
-                                context.getString(
-                                    if (next) R.string.home_proxy_switched_on else R.string.home_proxy_switched_off
-                                )
-                            )
+                            scope.launch {
+                                snackbarHostState.showSnackbar(context.getString(R.string.proxy_restarting_applied))
+                            }
                         }
                     },
                     onDisableTlsInspection = {
@@ -421,8 +443,47 @@ private fun GateWatchRoot(
                             }
                         }
                     },
+                    onOpenServers = { currentTab = NavTab.SERVERS },
+                    onOpenApps = { showAppsSummary = true },
                     onOpenFirewall = { currentTab = NavTab.FIREWALL },
                     onOpenSettings = { currentTab = NavTab.SETTINGS }
+                )
+
+                NavTab.SERVERS -> ServersScreen(
+                    profiles = vpnProfiles,
+                    activeProfileId = settings.activeProfileId,
+                    onSelectProfile = { profile ->
+                        viewModel.selectVpnProfile(profile.id)
+                        if (settings.proxyMode != ProxyMode.BUILTIN_XRAY) {
+                            viewModel.setProxyMode(ProxyMode.BUILTIN_XRAY)
+                        }
+                        if (vpnState.isRunning) {
+                            GateWatchVpnService.restart(activity)
+                            scope.launch {
+                                snackbarHostState.showSnackbar(context.getString(R.string.proxy_restarting_applied))
+                            }
+                        }
+                    },
+                    onImportRaw = { rawText ->
+                        viewModel.importProfilesFromText(rawText) { count ->
+                            scope.launch {
+                                val msg = if (count > 0) {
+                                    context.getString(R.string.servers_imported_count, count)
+                                } else {
+                                    context.getString(R.string.servers_import_failed)
+                                }
+                                snackbarHostState.showSnackbar(msg)
+                            }
+                        }
+                    },
+                    onRenameProfile = viewModel::renameVpnProfile,
+                    onDeleteProfile = { profile ->
+                        viewModel.deleteVpnProfile(profile) {
+                            scope.launch {
+                                snackbarHostState.showSnackbar(context.getString(R.string.servers_deleted))
+                            }
+                        }
+                    }
                 )
 
                 NavTab.CONNECTIONS -> ConnectionsScreen(
@@ -457,12 +518,6 @@ private fun GateWatchRoot(
                     },
                     onAddBlockedDomain = viewModel::addBlockedDomain,
                     onRemoveBlockedDomain = viewModel::removeBlockedDomain
-                )
-
-                NavTab.APPS -> AppsSummaryScreen(
-                    summaries = appSummaries,
-                    uidResolver = viewModel.uidResolver,
-                    onSelectApp = { summary -> viewModel.selectAppSummary(summary) }
                 )
 
                 NavTab.SETTINGS -> SettingsScreen(

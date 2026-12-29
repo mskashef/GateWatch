@@ -4,6 +4,7 @@
 
     <!-- Navigation -->
     <string name="nav_home">Overview</string>
+    <string name="nav_servers">Servers</string>
     <string name="nav_connections">Connections</string>
     <string name="nav_http">HTTP</string>
     <string name="nav_firewall">Firewall</string>
@@ -19,6 +20,7 @@
     <string name="notif_text_tls_inspect">HTTPS inspection active for %1$s</string>
     <string name="notif_text_tls_inspect_multi">Monitoring all apps · Inspecting %1$d selected app(s)</string>
     <string name="notif_text_upstream_active">Monitoring all apps via upstream SOCKS5 proxy</string>
+    <string name="notif_text_builtin_xray">Protected by built-in Xray: %1$s</string>
 
     <!-- Actions -->
     <string name="action_start">Start monitoring</string>
@@ -121,6 +123,23 @@
     <string name="home_proxy_off">OFF</string>
     <string name="home_proxy_switched_on">Proxy enabled.</string>
     <string name="home_proxy_switched_off">Proxy disabled.</string>
+    <string name="home_mode_direct">Direct</string>
+    <string name="home_mode_xray">Xray</string>
+    <string name="home_mode_external">External</string>
+    <string name="home_status_xray">Built-in Xray active · %1$s</string>
+    <string name="home_xray_no_profile">No server selected — open Servers to add one</string>
+    <string name="home_view_apps">Per-app traffic breakdown</string>
+    <string name="servers_import_clipboard">Paste link</string>
+    <string name="servers_add_manual">Add</string>
+    <string name="servers_empty_title">No servers yet</string>
+    <string name="servers_empty_desc">Paste a vless://, vmess://, trojan://, ss:// link, or raw Xray JSON config.</string>
+    <string name="servers_add_title">Add server config</string>
+    <string name="servers_add_hint">Paste one or more share links (one per line) or a raw Xray JSON config…</string>
+    <string name="servers_rename_title">Rename server</string>
+    <string name="servers_imported_count">Imported %1$d server(s).</string>
+    <string name="servers_import_failed">Could not parse any valid link or JSON config.</string>
+    <string name="servers_deleted">Server deleted.</string>
+    <string name="servers_xray_error">Built-in Xray failed to start: %1$s</string>
     <string name="home_session_title">Current session</string>
     <string name="home_stored_title">Stored history</string>
     <string name="home_privacy_note">No HTTPS decryption is performed in Phase 1. Domains are extracted passively from DNS, TLS SNI, and HTTP Host headers.</string>

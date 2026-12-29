@@ -17,3 +17,9 @@
 -keep class org.bouncycastle.operator.** { *; }
 -dontwarn org.bouncycastle.**
 -dontwarn javax.naming.**
+
+# Xray-core / AndroidLibXrayLite (gomobile Go/JNI bindings)
+-keep class libv2ray.** { *; }
+-keep class go.** { *; }
+-dontwarn libv2ray.**
+-dontwarn go.**

@@ -19,10 +19,13 @@ import com.mskashef.gatewatch.data.ExportManager
 import com.mskashef.gatewatch.data.FlowEntity
 import com.mskashef.gatewatch.data.FlowStatus
 import com.mskashef.gatewatch.data.HttpExchangeEntity
+import com.mskashef.gatewatch.data.ProxyMode
 import com.mskashef.gatewatch.data.ThemeMode
 import com.mskashef.gatewatch.data.TotalsSummary
+import com.mskashef.gatewatch.data.VpnProfileEntity
 import com.mskashef.gatewatch.inspect.CaInfo
 import com.mskashef.gatewatch.inspect.DomainClassifier
+import com.mskashef.gatewatch.proxy.ShareLinkParser
 import com.mskashef.gatewatch.vpn.InstalledAppItem
 import com.mskashef.gatewatch.vpn.VpnRuntimeState
 import com.mskashef.gatewatch.vpn.VpnStatusBus
@@ -114,6 +117,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     val appSummaries: StateFlow<List<AppUsageSummary>> = dao.observeAppSummaries().stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
+    val vpnProfiles: StateFlow<List<VpnProfileEntity>> = dao.observeProfiles().stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = emptyList()
@@ -271,6 +280,52 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     ) = settingsStore.setUpstreamProxy(enabled, host, port, user, pass, appPackage)
 
     fun setAutoScrollConnections(enabled: Boolean) = settingsStore.setAutoScrollConnections(enabled)
+
+    fun setProxyMode(mode: ProxyMode) = settingsStore.setProxyMode(mode)
+
+    fun selectVpnProfile(profileId: Long) = settingsStore.setActiveProfileId(profileId)
+
+    fun importProfilesFromText(rawText: String, onDone: (Int) -> Unit) {
+        viewModelScope.launch {
+            val parsed = withContext(Dispatchers.IO) { ShareLinkParser.parseBatch(rawText) }
+            if (parsed.isEmpty()) {
+                onDone(0)
+                return@launch
+            }
+            val firstNewId = withContext(Dispatchers.IO) {
+                val baseOrder = vpnProfiles.value.size
+                var firstId = 0L
+                parsed.forEachIndexed { idx, cfg ->
+                    val id = dao.insertProfile(cfg.toEntity(sortOrder = baseOrder + idx))
+                    if (idx == 0) firstId = id
+                }
+                firstId
+            }
+            if (settings.value.activeProfileId == 0L && firstNewId > 0L) {
+                settingsStore.setActiveProfileId(firstNewId)
+            }
+            onDone(parsed.size)
+        }
+    }
+
+    fun renameVpnProfile(profile: VpnProfileEntity, newName: String) {
+        val clean = newName.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.updateProfile(profile.copy(name = clean))
+        }
+    }
+
+    fun deleteVpnProfile(profile: VpnProfileEntity, onDone: () -> Unit) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { dao.deleteProfileById(profile.id) }
+            if (settings.value.activeProfileId == profile.id) {
+                val next = vpnProfiles.value.firstOrNull { it.id != profile.id }?.id ?: 0L
+                settingsStore.setActiveProfileId(next)
+            }
+            onDone()
+        }
+    }
 
     fun clearAllLogs(onDone: () -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {

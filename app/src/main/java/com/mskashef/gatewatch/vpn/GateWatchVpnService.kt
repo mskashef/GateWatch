@@ -17,6 +17,9 @@ import com.mskashef.gatewatch.MainActivity
 import com.mskashef.gatewatch.R
 import com.mskashef.gatewatch.core.LocaleManager
 import com.mskashef.gatewatch.data.CaptureMode
+import com.mskashef.gatewatch.data.ProxyMode
+import com.mskashef.gatewatch.proxy.XrayConfigBuilder
+import com.mskashef.gatewatch.proxy.XrayCoreManager
 import kotlinx.coroutines.runBlocking
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -25,6 +28,7 @@ class GateWatchVpnService : VpnService() {
     private var engine: TunnelEngine? = null
     private var tracker: FlowTracker? = null
     private var inspectionProxy: LocalInspectionProxy? = null
+    private var xrayCore: XrayCoreManager? = null
     private var workerThread: Thread? = null
     private val stopping = AtomicBoolean(false)
     private val pendingRestart = AtomicBoolean(false)
@@ -70,16 +74,23 @@ class GateWatchVpnService : VpnService() {
         val app = application as GateWatchApp
         val settings = app.settingsStore.settings.value
 
-        // Always monitor metadata for ALL apps (excluding GateWatch itself and optional upstream proxy app).
-        val upstreamEnabled = settings.upstreamProxyEnabled && settings.upstreamProxyPort > 0
-        val upstreamHost = settings.upstreamProxyHost.ifBlank { "127.0.0.1" }
-        val upstreamPort = settings.upstreamProxyPort
-        val upstreamUser = settings.upstreamProxyUser
-        val upstreamPass = settings.upstreamProxyPass
-        val upstreamAppPkg = settings.upstreamProxyAppPackage?.takeIf { upstreamEnabled && it.isNotBlank() }
+        // Determine active routing mode: DIRECT | BUILTIN_XRAY | EXTERNAL_SOCKS5
+        val requestedMode = settings.proxyMode
+        val activeProfile = if (requestedMode == ProxyMode.BUILTIN_XRAY && settings.activeProfileId > 0L) {
+            runBlocking { app.database.dao().getProfileById(settings.activeProfileId) }
+        } else {
+            null
+        }
+        val useBuiltinXray = requestedMode == ProxyMode.BUILTIN_XRAY && activeProfile != null
+        val useExternalSocks = requestedMode == ProxyMode.EXTERNAL_SOCKS5 && settings.upstreamProxyPort > 0
+        val upstreamEnabled = useBuiltinXray || useExternalSocks
+        val upstreamHost = if (useBuiltinXray) "127.0.0.1" else settings.upstreamProxyHost.ifBlank { "127.0.0.1" }
+        val upstreamPort = if (useBuiltinXray) settings.builtinSocksPort else settings.upstreamProxyPort
+        val upstreamUser = if (useBuiltinXray) "" else settings.upstreamProxyUser
+        val upstreamPass = if (useBuiltinXray) "" else settings.upstreamProxyPass
+        val upstreamAppPkg = settings.upstreamProxyAppPackage?.takeIf { useExternalSocks && it.isNotBlank() }
 
-        // If upstream SOCKS5 is active, zdtun's single proxy slot is used for upstream SOCKS5
-        // (keeping ALL apps working smoothly through v2rayNG/NekoBox/Clash!).
+        // If any SOCKS5 proxy mode is active, zdtun's single proxy slot is used for it.
         val inspectedPackages = if (settings.tlsInspectionEnabled && !upstreamEnabled) {
             settings.inspectionPackages
         } else {
@@ -92,11 +103,51 @@ class GateWatchVpnService : VpnService() {
 
         val localizedCtx = LocaleManager.wrapContext(this, settings.language)
         ensureChannel(localizedCtx)
-        val notification = buildNotification(localizedCtx, inspectedUids.size, enableTlsInspection, upstreamEnabled)
+        val notification = buildNotification(
+            context = localizedCtx,
+            inspectedAppCount = inspectedUids.size,
+            tlsInspectionActive = enableTlsInspection,
+            proxyMode = when {
+                useBuiltinXray -> ProxyMode.BUILTIN_XRAY
+                useExternalSocks -> ProxyMode.EXTERNAL_SOCKS5
+                else -> ProxyMode.DIRECT
+            },
+            activeProfileName = activeProfile?.name
+        )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
             startForeground(NOTIFICATION_ID, notification)
+        }
+
+        // Start embedded Xray-core inside GateWatch's own UID before establishing TUN
+        if (useBuiltinXray && activeProfile != null) {
+            val configRes = XrayConfigBuilder.build(
+                rawConfig = activeProfile.rawConfig,
+                socksPort = upstreamPort,
+                socksHost = "127.0.0.1"
+            )
+            val configJson = configRes.getOrElse { err ->
+                val msg = localizedCtx.getString(R.string.servers_xray_error, err.message ?: "invalid config")
+                VpnStatusBus.resetStopped(msg)
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+                return
+            }
+            val core = XrayCoreManager(applicationContext)
+            val startRes = core.start(configJson, upstreamPort)
+            if (startRes.isFailure) {
+                val msg = localizedCtx.getString(
+                    R.string.servers_xray_error,
+                    startRes.exceptionOrNull()?.message ?: "start failed"
+                )
+                core.stop()
+                VpnStatusBus.resetStopped(msg)
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+                return
+            }
+            xrayCore = core
         }
 
         val builder = Builder()
@@ -122,6 +173,8 @@ class GateWatchVpnService : VpnService() {
 
         val pfd = runCatching { builder.establish() }.getOrNull()
         if (pfd == null) {
+            xrayCore?.stop()
+            xrayCore = null
             VpnStatusBus.resetStopped("Failed to establish local VPN interface.")
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -174,6 +227,8 @@ class GateWatchVpnService : VpnService() {
             Log.e(TAG, "Failed to load native zdtun library", err)
             inspectionProxy?.stop()
             inspectionProxy = null
+            xrayCore?.stop()
+            xrayCore = null
             runCatching { pfd.close() }
             vpnInterface = null
             runBlocking { flowTracker.flushAndClose() }
@@ -194,7 +249,13 @@ class GateWatchVpnService : VpnService() {
                 startedAtMs = startedAt,
                 tlsInspectionActive = mitmPort > 0,
                 inspectedAppCount = if (mitmPort > 0) inspectedUids.size else 0,
-                upstreamProxyActive = upstreamEnabled
+                upstreamProxyActive = useExternalSocks,
+                proxyMode = when {
+                    useBuiltinXray -> ProxyMode.BUILTIN_XRAY
+                    useExternalSocks -> ProxyMode.EXTERNAL_SOCKS5
+                    else -> ProxyMode.DIRECT
+                },
+                activeProfileName = activeProfile?.name
             )
         }
 
@@ -222,6 +283,8 @@ class GateWatchVpnService : VpnService() {
             } finally {
                 inspectionProxy?.stop()
                 inspectionProxy = null
+                xrayCore?.stop()
+                xrayCore = null
                 runCatching { pfd.close() }
                 vpnInterface = null
                 runBlocking { flowTracker.flushAndClose() }
@@ -299,7 +362,8 @@ class GateWatchVpnService : VpnService() {
         context: Context,
         inspectedAppCount: Int,
         tlsInspectionActive: Boolean,
-        upstreamProxyActive: Boolean
+        proxyMode: ProxyMode,
+        activeProfileName: String?
     ): Notification {
         val openIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -322,7 +386,9 @@ class GateWatchVpnService : VpnService() {
         )
 
         val text = when {
-            upstreamProxyActive ->
+            proxyMode == ProxyMode.BUILTIN_XRAY ->
+                context.getString(R.string.notif_text_builtin_xray, activeProfileName ?: "Xray")
+            proxyMode == ProxyMode.EXTERNAL_SOCKS5 ->
                 context.getString(R.string.notif_text_upstream_active)
             tlsInspectionActive && inspectedAppCount > 0 ->
                 context.getString(R.string.notif_text_tls_inspect_multi, inspectedAppCount)

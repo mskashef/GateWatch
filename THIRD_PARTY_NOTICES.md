@@ -21,3 +21,10 @@ It incorporates the following open-source components:
 ## 4. BouncyCastle (`bcpkix-jdk18on` / `bcprov-jdk18on`)
 - **Purpose:** On-device local Root CA and short-lived leaf certificate generation for opt-in, temporary single-app HTTPS inspection.
 - **License:** MIT License (Legion of the Bouncy Castle)
+
+## 5. Xray-core / AndroidLibXrayLite (`libv2ray.aar`)
+- **Repository:** https://github.com/2dust/AndroidLibXrayLite (wraps https://github.com/XTLS/Xray-core)
+- **Version:** `v26.12.22`
+- **Purpose:** Embedded local V2Ray/Xray proxy core (VLESS/REALITY, VMess, Trojan, Shadowsocks) running inside GateWatch's own UID for native Always-on VPN & Lockdown support.
+- **License:** Mozilla Public License 2.0 (MPL-2.0)
+- **Location:** `app/libs/libv2ray.aar` (gitignored; download from official GitHub releases)

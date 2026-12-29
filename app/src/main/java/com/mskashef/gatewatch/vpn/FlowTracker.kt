@@ -8,6 +8,7 @@ import com.mskashef.gatewatch.data.DomainSource
 import com.mskashef.gatewatch.data.FlowEntity
 import com.mskashef.gatewatch.data.FlowStatus
 import com.mskashef.gatewatch.data.GateWatchDao
+import com.mskashef.gatewatch.data.ProxyMode
 import com.mskashef.gatewatch.inspect.DnsParser
 import com.mskashef.gatewatch.inspect.HttpHostParser
 import com.mskashef.gatewatch.inspect.QuicSniParser
@@ -41,6 +42,8 @@ data class VpnRuntimeState(
     val tlsInspectionActive: Boolean = false,
     val inspectedAppCount: Int = 0,
     val upstreamProxyActive: Boolean = false,
+    val proxyMode: ProxyMode = ProxyMode.DIRECT,
+    val activeProfileName: String? = null,
     val lastError: String? = null
 )
 

@@ -35,3 +35,6 @@ desktop.ini
 # Logs & temp
 *.log
 *.tmp
+
+# Large prebuilt Go AAR (fetched from 2dust/AndroidLibXrayLite releases)
+app/libs/*.aar

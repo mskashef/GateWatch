@@ -150,4 +150,29 @@ interface GateWatchDao {
 
     @Query("SELECT COUNT(*) FROM dns_events")
     fun observeDnsCount(): Flow<Int>
+
+    // --- V2Ray / Xray profiles ---
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertProfile(profile: VpnProfileEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertProfiles(profiles: List<VpnProfileEntity>)
+
+    @Update
+    suspend fun updateProfile(profile: VpnProfileEntity)
+
+    @Query("SELECT * FROM vpn_profiles ORDER BY sortOrder ASC, addedAt DESC")
+    fun observeProfiles(): Flow<List<VpnProfileEntity>>
+
+    @Query("SELECT * FROM vpn_profiles WHERE id = :id LIMIT 1")
+    suspend fun getProfileById(id: Long): VpnProfileEntity?
+
+    @Query("DELETE FROM vpn_profiles WHERE id = :id")
+    suspend fun deleteProfileById(id: Long)
+
+    @Query("UPDATE vpn_profiles SET lastDelayMs = :delayMs WHERE id = :id")
+    suspend fun updateProfileDelay(id: Long, delayMs: Int?)
+
+    @Query("SELECT COUNT(*) FROM vpn_profiles")
+    fun observeProfileCount(): Flow<Int>
 }

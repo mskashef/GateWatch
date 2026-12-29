@@ -30,6 +30,18 @@ enum class CaptureMode(val key: String) {
     }
 }
 
+enum class ProxyMode(val key: String) {
+    DIRECT("direct"),
+    BUILTIN_XRAY("builtin_xray"),
+    EXTERNAL_SOCKS5("external_socks5");
+
+    companion object {
+        fun fromKey(key: String?, legacyExternalEnabled: Boolean): ProxyMode =
+            entries.firstOrNull { it.key == key }
+                ?: if (legacyExternalEnabled) EXTERNAL_SOCKS5 else DIRECT
+    }
+}
+
 data class AppSettings(
     val language: AppLanguage,
     val themeMode: ThemeMode,
@@ -49,6 +61,9 @@ data class AppSettings(
     val blockedPackages: Set<String>,
     val blockedDomains: Set<String>,
     // Optional upstream SOCKS5 proxy chaining (e.g. v2rayNG / NekoBox / Clash)
+    val proxyMode: ProxyMode,
+    val activeProfileId: Long,
+    val builtinSocksPort: Int,
     val upstreamProxyEnabled: Boolean,
     val upstreamProxyHost: String,
     val upstreamProxyPort: Int,
@@ -107,6 +122,12 @@ class AppSettingsStore(context: Context) {
                 ?.filter { it.isNotEmpty() }
                 ?.toSet() ?: emptySet(),
             upstreamProxyEnabled = prefs.getBoolean(KEY_UPSTREAM_ENABLED, false),
+            proxyMode = ProxyMode.fromKey(
+                prefs.getString(KEY_PROXY_MODE, null),
+                prefs.getBoolean(KEY_UPSTREAM_ENABLED, false)
+            ),
+            activeProfileId = prefs.getLong(KEY_ACTIVE_PROFILE_ID, 0L),
+            builtinSocksPort = prefs.getInt(KEY_BUILTIN_SOCKS_PORT, 10818).coerceIn(1024, 65535),
             upstreamProxyHost = prefs.getString(KEY_UPSTREAM_HOST, "127.0.0.1") ?: "127.0.0.1",
             upstreamProxyPort = prefs.getInt(KEY_UPSTREAM_PORT, 10808).coerceIn(1, 65535),
             upstreamProxyUser = prefs.getString(KEY_UPSTREAM_USER, "") ?: "",
@@ -238,11 +259,25 @@ class AppSettingsStore(context: Context) {
         appPackage: String?
     ) = update {
         putBoolean(KEY_UPSTREAM_ENABLED, enabled)
+        putString(KEY_PROXY_MODE, if (enabled) ProxyMode.EXTERNAL_SOCKS5.key else ProxyMode.DIRECT.key)
         putString(KEY_UPSTREAM_HOST, host.trim().ifEmpty { "127.0.0.1" })
         putInt(KEY_UPSTREAM_PORT, port.coerceIn(1, 65535))
         putString(KEY_UPSTREAM_USER, user.trim())
         putString(KEY_UPSTREAM_PASS, pass)
         putString(KEY_UPSTREAM_APP_PKG, appPackage?.ifBlank { null })
+    }
+
+    fun setProxyMode(mode: ProxyMode) = update {
+        putString(KEY_PROXY_MODE, mode.key)
+        putBoolean(KEY_UPSTREAM_ENABLED, mode == ProxyMode.EXTERNAL_SOCKS5)
+    }
+
+    fun setActiveProfileId(profileId: Long) = update {
+        putLong(KEY_ACTIVE_PROFILE_ID, profileId)
+    }
+
+    fun setBuiltinSocksPort(port: Int) = update {
+        putInt(KEY_BUILTIN_SOCKS_PORT, port.coerceIn(1024, 65535))
     }
 
     fun setAutoScrollConnections(enabled: Boolean) = update {
@@ -273,6 +308,9 @@ class AppSettingsStore(context: Context) {
         private const val KEY_BLOCKED_PACKAGES = "blocked_packages"
         private val TRACKER_CATS = setOf("ADS", "TRACKER", "TELEMETRY")
         private const val KEY_BLOCKED_DOMAINS = "blocked_domains"
+        private const val KEY_PROXY_MODE = "proxy_mode"
+        private const val KEY_ACTIVE_PROFILE_ID = "active_profile_id"
+        private const val KEY_BUILTIN_SOCKS_PORT = "builtin_socks_port"
         private const val KEY_UPSTREAM_ENABLED = "upstream_proxy_enabled"
         private const val KEY_UPSTREAM_HOST = "upstream_proxy_host"
         private const val KEY_UPSTREAM_PORT = "upstream_proxy_port"

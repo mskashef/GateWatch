@@ -27,12 +27,8 @@ android {
         applicationId = "com.mskashef.gatewatch"
         minSdk = 30
         targetSdk = 35
-        versionCode = 2026122901
-        versionName = "0.4.8"
-
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
-        }
+        versionCode = 2026122902
+        versionName = "0.6.0"
 
         externalNativeBuild {
             cmake {
@@ -89,6 +85,15 @@ android {
         buildConfig = true
     }
 
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+            isUniversalApk = false
+        }
+    }
+
     packaging {
         jniLibs {
             useLegacyPackaging = false
@@ -132,7 +137,9 @@ dependencies {
 
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.bouncycastle.bcpkix)
+    implementation(files("libs/libv2ray.aar"))
 
     testImplementation(libs.junit)
+    testImplementation(libs.org.json)
     debugImplementation(libs.androidx.ui.tooling)
 }
